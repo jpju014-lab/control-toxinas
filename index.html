@@ -55,6 +55,7 @@ main{padding:clamp(18px,3vw,40px) max(16px,3.2vw) 64px;max-width:1320px;width:10
 .tr{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .banner{background:var(--soft);border:1px solid var(--line2);border-radius:10px;padding:12px 16px;margin-bottom:20px;font-size:15px}
 .banner:empty{display:none}
+input.ss{margin-bottom:6px}
 input,select,textarea{font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink);min-height:48px;width:100%;-webkit-appearance:none;appearance:none}
 select{background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:34px;cursor:pointer}
 input[type=radio],input[type=checkbox]{-webkit-appearance:auto;appearance:auto;min-height:0;width:auto}
@@ -547,6 +548,18 @@ function openDlg({title,sub='',body,foot='',submit,wire,sheet=false}){
   if(!dlg.open)dlg.showModal();
   frm.querySelector('.dbx').scrollTop=0;
   if(wire)wire(frm);
+  frm.querySelectorAll('#s-cid,#a-cid').forEach(selSearch);
+}
+function selSearch(sel){
+  const all=[...sel.options];if(all.length<7)return;
+  const inp=document.createElement('input');inp.type='search';inp.className='ss';inp.placeholder='Buscar cliente por nombre';inp.autocomplete='off';
+  sel.parentNode.insertBefore(inp,sel);
+  inp.addEventListener('input',()=>{const t=normTxt(inp.value),cur=sel.value;
+    const m=all.filter(o=>!t||!o.value||o.value==='__new'||o.value===cur||normTxt(o.text).includes(t));
+    sel.replaceChildren(...m);sel.value=cur;
+    const real=m.filter(o=>o.value&&o.value!=='__new');
+    if(t&&real.length===1&&cur!==real[0].value){sel.value=real[0].value;sel.dispatchEvent(new Event('change',{bubbles:true}))}
+  });
 }
 const fail=m=>{const e=$('#ferr');e.textContent=m;e.scrollIntoView({block:'nearest'});return false};
 function arm(btn,fn,lab='Toca otra vez para confirmar'){if(!btn)return;const t0=btn.textContent;btn.onclick=async()=>{if(btn.dataset.arm){btn.disabled=true;try{await fn()}catch(e){toast(errMsg(e))}btn.disabled=false;return}btn.dataset.arm='1';btn.textContent=lab;setTimeout(()=>{delete btn.dataset.arm;btn.textContent=t0},3500)}}
@@ -1367,7 +1380,7 @@ const RO_OK=['sale','cli','stmt','go','dl','more'];
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;if(!canW&&!RO_OK.includes(a))return;if(ACT[a]){e.preventDefault();D=D||derive();ACT[a](t)}});
 dlg.addEventListener('close',()=>{if(!dlg.open){frm.innerHTML='';dlg.className='';if(SKIP){SKIP=null;draw()}}});
 const keepOpen=()=>{if(!frm.dataset.dirty)return false;toast('Tienes datos sin guardar. Para descartarlos usa Cancelar o ×.');return true};
-for(const ev of['input','change'])frm.addEventListener(ev,e=>{if(e.isTrusted&&e.target.matches('input,select,textarea'))frm.dataset.dirty='1'});
+for(const ev of['input','change'])frm.addEventListener(ev,e=>{if(e.isTrusted&&e.target.matches('input:not(.ss),select,textarea'))frm.dataset.dirty='1'});
 dlg.addEventListener('click',e=>{if(e.target===dlg&&!keepOpen())dlg.close()});
 dlg.addEventListener('cancel',e=>{if(frm.dataset.dirty){e.preventDefault();keepOpen()}});
 dlg.addEventListener('keydown',e=>{if(e.key==='Escape'&&frm.dataset.dirty){e.preventDefault();keepOpen()}});
