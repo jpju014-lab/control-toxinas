@@ -276,6 +276,13 @@ section.p h3{font-size:15px;font-weight:800;margin:20px 0 2px}
 .owe small{font-size:13px;color:var(--mute)}
 .kimg{margin:0;display:grid;gap:6px}
 .kimg img{width:100%;max-width:560px;display:block;border:1px solid var(--line2);border-radius:12px;background:#fff;min-height:40px}
+.hid{margin-top:40px;text-align:center;font-size:13px}
+.hid a{color:var(--mute);text-decoration:none}
+.hid a:hover,.hid a:focus-visible{text-decoration:underline}
+.pk{margin-top:16px}
+.pkl{display:grid;gap:8px;margin:12px 0}
+.ckl:has(input:checked){opacity:.55}
+.ckl:has(input:checked) b{text-decoration:line-through}
 #print{display:none}
 #print.measure{display:block!important;position:absolute;left:-10000px;top:0;visibility:hidden}
 @media print{
@@ -550,6 +557,28 @@ const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 /* ---------- vistas ---------- */
 const F={q:'',st:'',cat:''};
+/* ---------- alistamiento por lote (vista discreta: #alistar) ---------- */
+const PICK=new Set();
+document.addEventListener('change',e=>{const t=e.target;if(t.matches&&t.matches('input[data-pk]')){if(t.checked)PICK.add(t.dataset.pk);else PICK.delete(t.dataset.pk)}});
+function hAlistar(){return `<div class="tr" style="margin-bottom:6px;align-items:center"><p class="m" style="flex:1;min-width:220px">Pedidos sin alistar, con el lote que la app descontó a cada uno. Marca cada vial mientras lo sacas.</p><a class="b o" href="#ventas">Volver a ventas</a></div>`}
+function bAlistar(){
+  const lotI=(pid,lot)=>D.lots.find(l=>l.pid===pid&&l.lot===lot);
+  const expT=(pid,lot)=>{const l=lotI(pid,lot);return l?.exp?'vence '+fdate(l.exp):'sin vencimiento'};
+  const isPickable=s=>!s.nostock&&!isSaldo(s)&&(s.items||[]).length;
+  const pend=D.sales.filter(s=>isPickable(s)&&!s.picked).sort((a,b)=>String(a.date).localeCompare(String(b.date))||(a.createdAt||0)-(b.createdAt||0));
+  const done=D.sales.filter(s=>isPickable(s)&&s.picked).sort((a,b)=>String(b.picked.date).localeCompare(String(a.picked.date))).slice(0,20);
+  const tl=new Map();for(const s of pend)for(const i of s.items){const k=LK(i.pid,i.lot||'');const o=tl.get(k)||{pid:i.pid,lot:i.lot||'',q:0};o.q+=+i.qty||0;tl.set(k,o)}
+  const tls=[...tl.values()].sort((a,b)=>pname(D.P.get(a.pid)).localeCompare(pname(D.P.get(b.pid)),'es')||String(lotI(a.pid,a.lot)?.exp||'9').localeCompare(String(lotI(b.pid,b.lot)?.exp||'9')));
+  const where=s=>{const x=D.C.get(s.cid);if(normTxt(x?.city)===LOCAL_CITY)return 'Entrega personal en Tuluá';return s.env?`Envío por ${s.env.carrier}, guía ${s.env.guide}`:'Envío'+(x?.city?' a '+x.city:'')};
+  const card=s=>`<section class="p pk"><header><h2>${esc(s.no)}, ${esc(nameC(s.cid))}</h2><span class="m sm">${fdate(s.date)}</span></header><p class="m sm">${esc(where(s))}</p>
+    <div class="pkl">${s.items.map((i,k)=>{const key=s.id+':'+k;return `<label class="ckl"><input type="checkbox" data-pk="${esc(key)}"${PICK.has(key)?' checked':''}><span><b>${num(i.qty)} × ${esc(pname(D.P.get(i.pid)))}</b><br><span class="m">Lote ${esc(i.lot||'sin número')}, ${esc(expT(i.pid,i.lot))}</span></span></label>`}).join('')}</div>
+    <div class="acts"><button type="button" class="b w" data-act="pick" data-id="${esc(s.id)}">Marcar como alistado</button><button type="button" class="b o" data-act="sale" data-id="${esc(s.id)}">Ver venta</button></div></section>`;
+  return `${pend.length?`<section class="p"><header><h2>Sacar de la nevera</h2><span class="m sm">${num(sum(tls,o=>o.q))} viales para ${num(pend.length)} ${pend.length===1?'pedido':'pedidos'}</span></header><div class="rows">${tls.map(o=>`<div class="hb"><span class="hl">${esc(pname(D.P.get(o.pid)))}, lote ${esc(o.lot||'sin número')}</span><span class="hv">${num(o.q)} ${o.q===1?'vial':'viales'}</span><span class="hs">${esc(cap(expT(o.pid,o.lot)))}</span></div>`).join('')}</div></section>
+    ${pend.map(card).join('')}`:'<p class="empty">No hay pedidos por alistar. Las ventas nuevas aparecen aquí con su lote.</p>'}
+    ${done.length?`<details class="kx"><summary>Ya alistados</summary><div class="rows">${done.map(s=>row(esc(s.no)+', '+esc(nameC(s.cid)),'Alistado '+fdate(s.picked.date),esc(itemsTxt(s)),`<span class="st mu">Toca para desmarcar</span>`,`data-act="unpick" data-id="${esc(s.id)}"`)).join('')}</div></details>`:''}`;
+}
+async function setPicked(id,on){const cur=S.sales.find(x=>x.id===id);if(!cur)return;const doc={...cur};doc.picked=on?{date:today(),by:me}:null;
+  try{await put('sales',id,doc);toast(on?`${cur.no} alistado`:`${cur.no} volvió a pendientes`,on?()=>setPicked(id,false):null)}catch(e){toast(errMsg(e))}}
 const V={
   inicio:{t:'Inicio',per:1,body:bInicio},
   ventas:{t:'Ventas',per:1,head:hVentas,body:bVentas},
@@ -557,18 +586,19 @@ const V={
   inventario:{t:'Inventario y precios',head:hInv,body:bInv},
   clientes:{t:'Clientes',head:hClientes,body:bClientes},
   gastos:{t:'Gastos operativos',per:1,head:hGastos,body:bGastos},
-  reportes:{t:'Reportes',per:1,body:bReportes}
+  reportes:{t:'Reportes',per:1,body:bReportes},
+  alistar:{t:'Alistar pedidos',head:hAlistar,body:bAlistar}
 };
 const ALIAS={resumen:'inicio',precios:'inventario',contabilidad:'reportes'};
 const NAVL={inicio:'Inicio',ventas:'Ventas',cartera:'Cartera',inventario:'Inventario',clientes:'Clientes',gastos:'Gastos',reportes:'Reportes'};
-$('#nav').innerHTML=Object.keys(V).map(k=>`<a href="#${k}" data-k="${k}">${icon(k)}<span>${NAVL[k]}</span></a>`).join('');
+$('#nav').innerHTML=Object.keys(NAVL).map(k=>`<a href="#${k}" data-k="${k}">${icon(k)}<span>${NAVL[k]}</span></a>`).join('');
 $('#tabs').innerHTML=`<a href="#inicio" data-k="inicio">${icon('inicio')}<span>Inicio</span></a><a href="#ventas" data-k="ventas">${icon('ventas')}<span>Ventas</span></a><button type="button" class="fab w" data-act="quick">${icon('plus')}<span>Registrar</span></button><a href="#cartera" data-k="cartera">${icon('cartera')}<span>Cartera</span></a><button type="button" data-act="more">${icon('more')}<span>Más</span></button>`;
 $('#per').innerHTML=perOpts().map(([v,l])=>opt(v,l,v===per)).join('');
 $('#per').onchange=e=>{per=e.target.value;ls.set('per',per);subt();draw()};
 let cur='inicio';
 function subt(){$('#sub').textContent=V[cur].per?perLabel():'';$('#per').style.display=V[cur].per?'':'none'}
 function go(){let h=location.hash.slice(1);h=ALIAS[h]||h;cur=V[h]?h:'inicio';F.q='';F.st='';F.cat='';
-  for(const a of document.querySelectorAll('#nav a,#tabs a')){if(a.dataset.k===cur)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+  const nk=cur==='alistar'?'ventas':cur;for(const a of document.querySelectorAll('#nav a,#tabs a')){if(a.dataset.k===nk)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   $('#ttl').textContent=V[cur].t;subt();
   $('#head').innerHTML=V[cur].head?V[cur].head():'';
   for(const el of document.querySelectorAll('#head [data-f]'))el.addEventListener('input',()=>{F[el.dataset.f]=el.value;draw()});
@@ -662,7 +692,7 @@ function bVentas(){
   l.sort((a,b)=>(String(b.date)+(b.createdAt||0)).localeCompare(String(a.date)+(a.createdAt||0)));
   const act=l.filter(s=>s.status!=='anulada');
   let html='',dd='';for(const s of l){if(s.date!==dd){dd=s.date;html+=`<div class="dh2">${fdate(dd)}</div>`}html+=saleRow(s)}
-  return `<div class="kpis"><div><span>Ventas</span><b>${num(act.length)}</b></div><div><span>Vendido</span><b>${money(sum(act,tot))}</b></div><div><span>Por cobrar</span><b>${money(sum(act,bal))}</b></div></div>`+(l.length?`<div class="rows">${html}</div>`:`<p class="empty">No hay ventas que coincidan en ${esc(perLabel().toLowerCase())}. Cambia el periodo o registra una nueva venta.</p>`);
+  return `<div class="kpis"><div><span>Ventas</span><b>${num(act.length)}</b></div><div><span>Vendido</span><b>${money(sum(act,tot))}</b></div><div><span>Por cobrar</span><b>${money(sum(act,bal))}</b></div></div>`+(l.length?`<div class="rows">${html}</div>`:`<p class="empty">No hay ventas que coincidan en ${esc(perLabel().toLowerCase())}. Cambia el periodo o registra una nueva venta.</p>`)+`<p class="hid"><a href="#alistar">Alistar pedidos por lote</a></p>`;
 }
 
 /* ---- cartera ---- */
@@ -1290,7 +1320,7 @@ function cfgForm(){
 }
 
 /* ---------- eventos ---------- */
-const ACT={newSale:()=>saleForm(),saldo:t=>saldoForm(t.dataset.cid),ship:t=>shipForm(t.dataset.id),pay:t=>payForm(t.dataset.id),sale:t=>{const s=S.sales.find(x=>x.id===t.dataset.id);if(isHold(s))holdView(s.id);else saleView(t.dataset.id)},hold:t=>saleForm({mode:'hold',cid:t.dataset.cid}),guide:t=>guideForm(t.dataset.id,t.dataset.cid),newProd:()=>prodForm(),prod:t=>prodForm(t.dataset.id),inEntry:t=>entryForm('ingreso',null,{pid:t.dataset.id}),adj:t=>entryForm('ajuste',null,{pid:t.dataset.pid,lot:t.dataset.lot}),entry:t=>entryForm(null,t.dataset.id),newCli:()=>cliForm(),cli:t=>cliView(t.dataset.id),stmt:t=>stmtView(t.dataset.id),newExp:()=>expForm(),reimb:()=>reimbForm(),exp:t=>expForm(t.dataset.id),cfg:()=>cfgForm(),go:t=>{if(dlg.open)dlg.close();location.hash=t.dataset.to},dl:t=>dlCsv(t.dataset.k),quick:()=>quickMenu(),more:()=>moreMenu()};
+const ACT={newSale:()=>saleForm(),pick:t=>setPicked(t.dataset.id,true),unpick:t=>setPicked(t.dataset.id,false),saldo:t=>saldoForm(t.dataset.cid),ship:t=>shipForm(t.dataset.id),pay:t=>payForm(t.dataset.id),sale:t=>{const s=S.sales.find(x=>x.id===t.dataset.id);if(isHold(s))holdView(s.id);else saleView(t.dataset.id)},hold:t=>saleForm({mode:'hold',cid:t.dataset.cid}),guide:t=>guideForm(t.dataset.id,t.dataset.cid),newProd:()=>prodForm(),prod:t=>prodForm(t.dataset.id),inEntry:t=>entryForm('ingreso',null,{pid:t.dataset.id}),adj:t=>entryForm('ajuste',null,{pid:t.dataset.pid,lot:t.dataset.lot}),entry:t=>entryForm(null,t.dataset.id),newCli:()=>cliForm(),cli:t=>cliView(t.dataset.id),stmt:t=>stmtView(t.dataset.id),newExp:()=>expForm(),reimb:()=>reimbForm(),exp:t=>expForm(t.dataset.id),cfg:()=>cfgForm(),go:t=>{if(dlg.open)dlg.close();location.hash=t.dataset.to},dl:t=>dlCsv(t.dataset.k),quick:()=>quickMenu(),more:()=>moreMenu()};
 const RO_OK=['sale','cli','stmt','go','dl','more'];
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;if(!canW&&!RO_OK.includes(a))return;if(ACT[a]){e.preventDefault();D=D||derive();ACT[a](t)}});
 dlg.addEventListener('close',()=>{if(!dlg.open){frm.innerHTML='';dlg.className='';if(SKIP){SKIP=null;draw()}}});
