@@ -1150,7 +1150,7 @@ function printGuide(o){
   let box=$('#print');if(!box){box=document.createElement('div');box.id='print';document.body.appendChild(box)}
   const x=o.x,sn=o.snd||{},fill=(v,l)=>v?esc(v):`<span class="bl">${l}</span>`;
   const marks=['cold','frag','up'].filter(k=>o[k]).map(k=>`<div>${MKS[k][0]}${MKS[k][1]}</div>`).join('');
-  const lab=k=>`<div class="lbl"><div class="lh"><b>${esc(o.biz||'Guía de envío')}</b><span>${o.s?'Venta '+esc(o.s.no)+', ':''}${fdate(today())}</span></div>
+  const lab=k=>`<div class="lbl"><div class="lh"><b>Guía de envío</b><span>${o.s?'Venta '+esc(o.s.no)+', ':''}${fdate(today())}</span></div>
     <div class="lb"><div class="to"><small>Destinatario</small><strong class="nm">${esc(x.name)}</strong><p class="id"><span>${fill(docTxt(x),'CC o NIT')}</span><span>Tel. ${fill(x.phone,'Teléfono')}</span></p><p class="ad">${fill(addrTxt(x),'Dirección')}</p><p class="cy">${fill(placeTxt(x),'Ciudad y departamento')}</p></div>
     <div class="mk"><div class="cj">Caja ${k} de ${o.n}</div>${marks}</div></div>
     ${o.cont||o.obs?`<div class="ct">${o.cont?`<span><b>Contenido:</b> ${esc(o.cont)}</span>`:''}${o.obs?`<span><b>Observaciones:</b> ${esc(o.obs)}</span>`:''}</div>`:''}
