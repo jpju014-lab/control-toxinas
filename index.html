@@ -274,6 +274,8 @@ section.p h3{font-size:15px;font-weight:800;margin:20px 0 2px}
 .owe span{font-size:14px;color:var(--mute);font-weight:600}
 .owe b{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .owe small{font-size:13px;color:var(--mute)}
+.kimg{margin:0;display:grid;gap:6px}
+.kimg img{width:100%;max-width:560px;display:block;border:1px solid var(--line2);border-radius:12px;background:#fff;min-height:40px}
 #print{display:none}
 #print.measure{display:block!important;position:absolute;left:-10000px;top:0;visibility:hidden}
 @media print{
@@ -875,16 +877,74 @@ const waLink=(phone,txt)=>{let d=String(phone||'').replace(/\D/g,'');if(d.length
 const pendOf=cid=>D.active.filter(s=>s.cid===cid&&bal(s)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 function stmtText(cid){const x=D.C.get(cid),c=cfg(),pend=pendOf(cid);
   return [`Hola ${x?.name||''}, este es su estado de cuenta${c.business?' con '+c.business:''} al ${fdate(today())}:`,'',...pend.map(s=>`${isSaldo(s)?'Saldo anterior':s.no} del ${fdate(s.date)}: saldo ${money(bal(s))}${overdue(s)?` (venció el ${fdate(s.due)})`:s.due?` (vence el ${fdate(s.due)})`:''}`),'',`Total pendiente: ${money(sum(pend,bal))}`].join('\n')}
+const payTxt=m=>!m?'Abono':m==='Efectivo'?'Abono en efectivo':'Abono por '+(['Transferencia','Tarjeta','Consignación'].includes(m)?m.toLowerCase():m);
+function stmtRows(cid){const L=[];
+  for(const s of pendOf(cid)){const od=overdue(s),dueT=s.due?(od?'venció el ':'vence el ')+fdate(s.due):'',ref=isSaldo(s)?'el saldo anterior':s.no;
+    const meta=[isSaldo(s)?'':s.no,dueT].filter(Boolean).join(', ');
+    if(isSaldo(s))L.push({d:s.date,t:'Saldo anterior'+(s.note?': '+s.note:''),m:meta,red:!!od,v:sub(s)});
+    else{(s.items||[]).forEach((i,k)=>L.push({d:s.date,t:pname(D.P.get(i.pid)),m:k?'':meta,red:!k&&!!od,q:+i.qty||0,u:+i.price||0,v:(+i.qty||0)*(+i.price||0)}));
+      if(+s.disc)L.push({d:s.date,t:'Descuento',m:s.no,v:-s.disc});if(+s.ship)L.push({d:s.date,t:'Flete',m:s.no,v:+s.ship})}
+    for(const p of s.pays||[])L.push({d:p.date,t:payTxt(p.method),m:'Aplicado a '+ref,v:-(+p.amount||0),pay:1})}
+  L.sort((a,b)=>String(a.d).localeCompare(String(b.d))||(a.pay||0)-(b.pay||0));
+  let run=0;for(const r of L){run+=r.v;r.b=run}return L}
+async function stmtImage(cid){
+  D=derive();const x=D.C.get(cid),c=cfg(),snd={...DEF.sender,...(c.sender||{})},rows=stmtRows(cid),pend=pendOf(cid),tb=sum(pend,bal),tv=sum(pend.filter(s=>overdue(s)),bal);
+  try{await Promise.all(['500','600','700','800'].map(w=>document.fonts.load(w+' 24px Manrope')))}catch{}
+  const W=1200,PX=56,FF='Manrope, system-ui, sans-serif',INK='#101418',MUTE='#5b6570',LINE='#dfe3e8',ACC='#1f5ad6',RED='#c62828',OK='#1b7a3d';
+  const cv=document.createElement('canvas');let ctx=cv.getContext('2d'),draw=false;
+  const T=(t,x,y,{w=500,s=22,c=INK,al='left'}={})=>{ctx.font=`${w} ${s}px ${FF}`;if(draw){ctx.fillStyle=c;ctx.textAlign=al;ctx.fillText(String(t),x,y)}};
+  const wrap=(t,mw,w,s)=>{ctx.font=`${w} ${s}px ${FF}`;const out=[];let ln='';for(const wd of String(t).split(/\s+/)){const tt=ln?ln+' '+wd:wd;if(ctx.measureText(tt).width>mw&&ln){out.push(ln);ln=wd}else ln=tt}if(ln)out.push(ln);return out.length?out:['']};
+  const box=(x,y,w,h,fill,stroke,r=0)=>{if(!draw)return;ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}};
+  const hl=(y,c=LINE,lw=1.5)=>{if(!draw)return;ctx.fillStyle=c;ctx.fillRect(PX,y,W-2*PX,lw)};
+  const mny=v=>(v<0?'−':'')+money(Math.abs(v));
+  const C=[{h:'Fecha',w:150},{h:'Detalle',w:0},{h:'Cant.',w:70,r:1},{h:'Valor unit.',w:160,r:1},{h:'Valor',w:170,r:1},{h:'Saldo',w:170,r:1}];
+  C[1].w=W-2*PX-C.reduce((a,k)=>a+k.w,0);let cx=PX;for(const k of C){k.x=cx;cx+=k.w;k.tx=k.r?cx-8:k.x+8}
+  const paint=()=>{let y=0;
+    box(0,0,W,220,ACC);
+    T('Estado de cuenta',PX,102,{w:800,s:54,c:'#fff'});T('Corte al '+fdate(today()),PX,148,{w:600,s:24,c:'#dbe6ff'});
+    const iss=[c.business||snd.name,snd.name&&c.business?snd.name:'',docTxt(snd),snd.phone?'Tel. '+snd.phone:''].filter(Boolean);
+    iss.forEach((l,i)=>T(l,W-PX,92+i*34,{w:i?500:700,s:i?21:25,c:i?'#dbe6ff':'#fff',al:'right'}));
+    y=280;T('Cliente',PX,y,{w:600,s:20,c:MUTE});y+=42;
+    for(const l of wrap(x?.name||'Cliente',W-2*PX,800,34)){T(l,PX,y,{w:800,s:34});y+=42}
+    const cl=[docTxt(x),placeTxt(x),x?.phone?'Tel. '+x.phone:''].filter(Boolean).join(', ');if(cl){T(cl,PX,y,{w:500,s:22,c:MUTE});y+=34}
+    y+=22;const bw=(W-2*PX-24)/2;
+    box(PX,y,bw,128,null,LINE,16);box(PX+bw+24,y,bw,128,null,LINE,16);
+    T('Saldo pendiente',PX+26,y+44,{w:600,s:21,c:MUTE});T(money(tb),PX+26,y+100,{w:800,s:44});
+    T('Vencido',PX+bw+50,y+44,{w:600,s:21,c:MUTE});T(money(tv),PX+bw+50,y+100,{w:800,s:44,c:tv?RED:INK});
+    y+=128+44;
+    box(PX,y,W-2*PX,54,'#eef2f8',null,10);for(const k of C)T(k.h,k.tx,y+35,{w:700,s:19,c:MUTE,al:k.r?'right':'left'});y+=54;
+    for(const r of rows){const ls=wrap(r.t,C[1].w-16,700,22),h=Math.max(66,18+ls.length*29+(r.m?27:0)+12),b0=y+40;
+      T(fdate(r.d),C[0].tx,b0,{w:500,s:21});ls.forEach((l,i)=>T(l,C[1].tx,b0+i*29,{w:700,s:22}));
+      if(r.m)T(r.m,C[1].tx,b0+ls.length*29-2,{w:500,s:18,c:r.red?RED:MUTE});
+      if(r.q)T(num(r.q),C[2].tx,b0,{w:500,s:21,al:'right'});if(r.u)T(money(r.u),C[3].tx,b0,{w:500,s:21,al:'right'});
+      T(mny(r.v),C[4].tx,b0,{w:600,s:21,c:r.v<0?OK:INK,al:'right'});T(money(r.b),C[5].tx,b0,{w:700,s:21,al:'right'});
+      y+=h;hl(y)}
+    hl(y,INK,3);y+=62;T('Saldo total pendiente',PX,y,{w:800,s:28});T(money(tb),W-PX,y+2,{w:800,s:36,c:ACC,al:'right'});
+    y+=58;T('Valores en pesos colombianos.',PX,y,{w:500,s:19,c:MUTE});return y+50};
+  const H=paint();cv.width=W;cv.height=Math.ceil(H);ctx=cv.getContext('2d');draw=true;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);paint();
+  return new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error('No se pudo crear la imagen.')),'image/png'))}
+
 function stmtView(cid){
   D=derive();const x=D.C.get(cid),pend=pendOf(cid);
   const tb=sum(pend,bal),tv=sum(pend.filter(s=>overdue(s)),bal);
   openDlg({title:'Estado de cuenta',sub:esc(nameC(cid))+(x?.phone?', '+esc(x.phone):''),
     body:`<div class="kpis" style="margin:0"><div><span>Saldo total</span><b>${money(tb)}</b></div><div><span>Vencido</span><b class="${tv?'neg':''}">${money(tv)}</b></div></div>
     ${pend.length?`<div class="rows">${pend.map(s=>row(esc(s.no)+', '+fdate(s.date),money(bal(s)),`Total ${money(tot(s))}, abonado ${money(paid(s))}`,overdue(s)?`<span class="st red">Vencida hace ${overdue(s)} días</span>`:`<span class="st warn">Vence ${fdate(s.due||s.date)}</span>`,`data-act="sale" data-id="${esc(s.id)}"`)).join('')}</div>`:'<p class="m">Este cliente no tiene saldos pendientes.</p>'}
-    <div class="acts">${pend.length?`<a class="b o" href="${esc(waLink(x?.phone,stmtText(cid)))}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button type="button" class="b o" id="k-copy">Copiar texto</button>`:''}<button type="button" class="b o" data-act="cli" data-id="${esc(cid)}">Ver cliente</button></div>
+    ${pend.length?`<figure class="kimg"><img id="k-img" alt="Vista previa del estado de cuenta"><figcaption class="m sm" id="k-cap">Preparando la imagen…</figcaption></figure>`:''}
+    <div class="acts">${pend.length?`<button type="button" class="b" id="k-share" disabled>Enviar imagen por WhatsApp</button><button type="button" class="b o" id="k-dl" disabled>Descargar imagen</button><a class="b o" href="${esc(waLink(x?.phone,stmtText(cid)))}" target="_blank" rel="noopener">Enviar como texto</a><button type="button" class="b o" id="k-copy">Copiar texto</button>`:''}<button type="button" class="b o" data-act="cli" data-id="${esc(cid)}">Ver cliente</button></div>
     ${pend.length&&!x?.phone?'<p class="m sm">Agrega el celular del cliente para que WhatsApp abra directo su chat.</p>':''}`,
     foot:`${cancelBtn('Cerrar')}${pend.length?`<button type="button" class="b w" data-act="pay" data-id="${esc(cid)}">Registrar abono</button>`:''}`,
-    wire(f){const b=f.querySelector('#k-copy');if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(stmtText(cid));toast('Estado de cuenta copiado')}catch{toast('El navegador no permitió copiar')}}}
+    wire(f){const b=f.querySelector('#k-copy');if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(stmtText(cid));toast('Estado de cuenta copiado')}catch{toast('El navegador no permitió copiar')}};
+      const im=f.querySelector('#k-img');if(!im)return;let file=null;const cap=f.querySelector('#k-cap'),sh=f.querySelector('#k-share'),db=f.querySelector('#k-dl');
+      const slug=String(x?.name||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      stmtImage(cid).then(bl=>{file=new File([bl],`estado-de-cuenta-${slug}-${today()}.png`,{type:'image/png'});im.src=URL.createObjectURL(bl);cap.textContent='Así se verá la imagen que recibe el cliente.';sh.disabled=db.disabled=false}).catch(e=>{cap.textContent='No se pudo crear la imagen. '+errMsg(e)});
+      const dl=()=>{const a=document.createElement('a');a.href=im.src;a.download=file.name;document.body.appendChild(a);a.click();a.remove()};
+      db.onclick=()=>{dl();toast('Imagen descargada')};
+      sh.onclick=()=>{const t=`Estado de cuenta de ${x?.name||''} al ${fdate(today())}. Saldo pendiente: ${money(tb)}.`;
+        if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],text:t}).catch(()=>{});return}
+        let ok=false;try{if(window.ClipboardItem&&navigator.clipboard?.write){navigator.clipboard.write([new ClipboardItem({'image/png':file})]).then(()=>toast('Imagen copiada. En el chat de WhatsApp pégala con Ctrl+V.'),()=>{dl();toast('Descargué la imagen: adjúntala en el chat de WhatsApp.')});ok=true}}catch{}
+        if(!ok){dl();toast('Descargué la imagen: adjúntala en el chat de WhatsApp.')}
+        window.open(waLink(x?.phone,t),'_blank','noopener')}}
   });
 }
 
