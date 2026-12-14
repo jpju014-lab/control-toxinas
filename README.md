@@ -9,6 +9,12 @@ Aplicación web para llevar las ventas, los abonos y la cartera, el inventario p
 
 El código de esta carpeta es público en GitHub y **no contiene datos**: las ventas, clientes y precios están en su hoja de Google. Como la app no pide clave, **comparta el enlace solo con su equipo**: cualquiera que lo tenga puede ver y cambiar la información.
 
+## Qué hace
+
+- **Inicio** es un resumen para revisar el negocio de un vistazo: lo vendido en el periodo comparado con el periodo anterior, utilidad, cartera por edades, inventario disponible y separado, lo más vendido, mejores clientes y alertas.
+- **Guías de envío**: en cada venta (o en la ficha del cliente) el botón *Imprimir guía* arma guías en hoja tamaño carta, dos por hoja, una por caja, con avisos de refrigeración, frágil y este lado arriba. Los datos del destinatario salen del cliente (documento, teléfono, departamento, ciudad y dirección) y los del remitente se llenan una vez en *Ajustes*.
+- **Separar mercancía**: aparta viales para un cliente sin venderlos todavía. Lo separado no se puede vender a otros, no cuenta como venta ni como cartera, y luego se convierte en venta o se libera. En la hoja de Google queda en la pestaña Ventas con estado "separado" y número S-0001, S-0002…
+
 ---
 
 ## Instalación (una sola vez, unos 15 minutos)
