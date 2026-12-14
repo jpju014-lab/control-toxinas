@@ -105,6 +105,10 @@ section.p h2{font-size:20px;font-weight:800;letter-spacing:-.01em}
 .row .s{font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .x{text-align:right;font-size:14px;white-space:nowrap}
 .row.void .t,.row.void .a{text-decoration:line-through;color:var(--mute)}
+.sepv{border:1px solid var(--line2);border-radius:14px;padding:6px 14px 4px;margin-bottom:18px}
+.sph{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:8px 0 2px}.sph h3{margin:0}
+.hsr{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}.hsr:last-child{border-bottom:0}.hsr .row{flex:1;border-bottom:0}.hsr .row .t,.hsr .row .s{white-space:normal;overflow:visible}.hsr .b{flex:none}
+@media(max-width:560px){.hsr{flex-wrap:wrap;gap:0 10px;padding-bottom:10px}.hsr .b{width:100%}}
 .dh2{font-size:14px;font-weight:700;color:var(--mute);padding:16px 6px 4px;border-bottom:1.5px solid var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{font-weight:700;color:var(--mute);font-size:13px;text-align:left;padding:8px 10px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
@@ -709,7 +713,11 @@ function bVentas(){
   l.sort((a,b)=>(String(b.date)+(b.createdAt||0)).localeCompare(String(a.date)+(a.createdAt||0)));
   const act=l.filter(s=>s.status!=='anulada');
   let html='',dd='';for(const s of l){if(s.date!==dd){dd=s.date;html+=`<div class="dh2">${fdate(dd)}</div>`}html+=saleRow(s)}
-  return `<div class="kpis"><div><span>Ventas</span><b>${num(act.length)}</b></div><div><span>Vendido</span><b>${money(sum(act,tot))}</b></div><div><span>Por cobrar</span><b>${money(sum(act,bal))}</b></div></div>`+(l.length?`<div class="rows">${html}</div>`:`<p class="empty">No hay ventas que coincidan en ${esc(perLabel().toLowerCase())}. Cambia el periodo o registra una nueva venta.</p>`)+`<p class="hid"><a href="#alistar">Alistar pedidos por lote</a></p>`;
+  let hs=D.holds.slice().sort((a,b)=>String(a.until||'9').localeCompare(String(b.until||'9')));
+  if(q)hs=hs.filter(s=>(s.no+' '+nameC(s.cid)+' '+itemsTxt(s)).toLowerCase().includes(q));
+  const sep=hs.length?`<section class="sepv"><div class="sph"><h3>Separados para pasar a venta</h3><span class="m sm">${num(hs.length)} ${hs.length===1?'separado':'separados'}, ${num(sum(hs,units))} viales, ${money(sum(hs,sub))}</span></div>
+    <div class="rows">${hs.map(s=>`<div class="hsr">${holdRow(s)}<button type="button" class="b sm" data-act="h2s" data-id="${esc(s.id)}">Pasar a venta</button></div>`).join('')}</div></section>`:'';
+  return sep+`<div class="kpis"><div><span>Ventas</span><b>${num(act.length)}</b></div><div><span>Vendido</span><b>${money(sum(act,tot))}</b></div><div><span>Por cobrar</span><b>${money(sum(act,bal))}</b></div></div>`+(l.length?`<div class="rows">${html}</div>`:`<p class="empty">No hay ventas que coincidan en ${esc(perLabel().toLowerCase())}. Cambia el periodo o registra una nueva venta.</p>`)+`<p class="hid"><a href="#alistar">Alistar pedidos por lote</a></p>`;
 }
 
 /* ---- cartera ---- */
@@ -1375,7 +1383,7 @@ function cfgForm(){
 }
 
 /* ---------- eventos ---------- */
-const ACT={newSale:()=>saleForm(),pays:()=>payList(),payEdit:t=>payEdit(t.dataset.id,+t.dataset.i),pick:t=>setPicked(t.dataset.id,true),unpick:t=>setPicked(t.dataset.id,false),saldo:t=>saldoForm(t.dataset.cid),ship:t=>shipForm(t.dataset.id),pay:t=>payForm(t.dataset.id),sale:t=>{const s=S.sales.find(x=>x.id===t.dataset.id);if(isHold(s))holdView(s.id);else saleView(t.dataset.id)},hold:t=>saleForm({mode:'hold',cid:t.dataset.cid}),guide:t=>guideForm(t.dataset.id,t.dataset.cid),newProd:()=>prodForm(),prod:t=>prodForm(t.dataset.id),inEntry:t=>entryForm('ingreso',null,{pid:t.dataset.id}),adj:t=>entryForm('ajuste',null,{pid:t.dataset.pid,lot:t.dataset.lot}),entry:t=>entryForm(null,t.dataset.id),newCli:()=>cliForm(),cli:t=>cliView(t.dataset.id),stmt:t=>stmtView(t.dataset.id),newExp:()=>expForm(),reimb:()=>reimbForm(),exp:t=>expForm(t.dataset.id),cfg:()=>cfgForm(),go:t=>{if(dlg.open)dlg.close();location.hash=t.dataset.to},dl:t=>dlCsv(t.dataset.k),quick:()=>quickMenu(),more:()=>moreMenu()};
+const ACT={newSale:()=>saleForm(),pays:()=>payList(),payEdit:t=>payEdit(t.dataset.id,+t.dataset.i),h2s:t=>{const cur=S.sales.find(x=>x.id===t.dataset.id);if(cur&&isHold(cur))saleForm({hold:cur})},pick:t=>setPicked(t.dataset.id,true),unpick:t=>setPicked(t.dataset.id,false),saldo:t=>saldoForm(t.dataset.cid),ship:t=>shipForm(t.dataset.id),pay:t=>payForm(t.dataset.id),sale:t=>{const s=S.sales.find(x=>x.id===t.dataset.id);if(isHold(s))holdView(s.id);else saleView(t.dataset.id)},hold:t=>saleForm({mode:'hold',cid:t.dataset.cid}),guide:t=>guideForm(t.dataset.id,t.dataset.cid),newProd:()=>prodForm(),prod:t=>prodForm(t.dataset.id),inEntry:t=>entryForm('ingreso',null,{pid:t.dataset.id}),adj:t=>entryForm('ajuste',null,{pid:t.dataset.pid,lot:t.dataset.lot}),entry:t=>entryForm(null,t.dataset.id),newCli:()=>cliForm(),cli:t=>cliView(t.dataset.id),stmt:t=>stmtView(t.dataset.id),newExp:()=>expForm(),reimb:()=>reimbForm(),exp:t=>expForm(t.dataset.id),cfg:()=>cfgForm(),go:t=>{if(dlg.open)dlg.close();location.hash=t.dataset.to},dl:t=>dlCsv(t.dataset.k),quick:()=>quickMenu(),more:()=>moreMenu()};
 const RO_OK=['sale','cli','stmt','go','dl','more'];
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;if(!canW&&!RO_OK.includes(a))return;if(ACT[a]){e.preventDefault();D=D||derive();ACT[a](t)}});
 dlg.addEventListener('close',()=>{if(!dlg.open){frm.innerHTML='';dlg.className='';if(SKIP){SKIP=null;draw()}}});
