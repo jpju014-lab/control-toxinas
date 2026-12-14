@@ -4,10 +4,10 @@ Aplicación web para llevar las ventas, los abonos y la cartera, el inventario p
 
 - **La página** se publica gratis en GitHub Pages (esta carpeta).
 - **Los datos** quedan en una hoja de Google Sheets de su propiedad. Un pequeño programa de Google Apps Script, dentro de esa hoja, recibe y entrega la información.
-- Cada persona entra con **usuario y clave**, que usted administra en la pestaña *Usuarios* de la hoja.
+- La app abre directo, **sin usuario ni clave**: quien tenga el enlace puede ver y registrar.
 - Los cambios de los demás aparecen solos en unos 15 segundos.
 
-El código de esta carpeta es público en GitHub, pero **no contiene datos**: las ventas, clientes y precios solo están en su hoja de Google, y nadie puede leerlos sin usuario y clave.
+El código de esta carpeta es público en GitHub y **no contiene datos**: las ventas, clientes y precios están en su hoja de Google. Como la app no pide clave, **comparta el enlace solo con su equipo**: cualquiera que lo tenga puede ver y cambiar la información.
 
 ---
 
@@ -19,7 +19,7 @@ El código de esta carpeta es público en GitHub, pero **no contiene datos**: la
 2. En la hoja, abra **Extensiones › Apps Script**.
 3. Borre lo que aparece en el editor, pegue todo el contenido del archivo [`apps-script/Codigo.gs`](apps-script/Codigo.gs) y guarde (ícono de disquete).
 4. Arriba, en la lista de funciones, elija **instalar** y pulse **Ejecutar**. Google pedirá permisos: elija su cuenta, luego *Configuración avanzada › Ir a … (no seguro)* y *Permitir*. Es normal: el programa es suyo y no está verificado por Google.
-5. Vuelva a la hoja. Verá las pestañas *Usuarios, Productos, Movimientos, Ventas, Clientes, Gastos* y *Ajustes*. En la ventana que aparece está la clave del usuario **Administrador**: anótela.
+5. Vuelva a la hoja. Verá las pestañas *Productos, Movimientos, Ventas, Clientes, Gastos* y *Ajustes*.
 
 ### 2. Publicar el servidor
 
@@ -28,7 +28,7 @@ El código de esta carpeta es público en GitHub, pero **no contiene datos**: la
 3. *Ejecutar como*: **Yo**. *Quién tiene acceso*: **Cualquier persona**.
 4. Pulse **Implementar** y copie la **URL de la aplicación web** (termina en `/exec`).
 
-> "Cualquier persona" permite que la página hable con el servidor, pero el servidor exige usuario y clave en cada consulta.
+> "Cualquier persona" permite que la página hable con el servidor. Como no hay clave, cualquiera que conozca esta dirección puede leer y escribir los datos: no la publique fuera de la app.
 
 ### 3. Conectar la página
 
@@ -38,7 +38,6 @@ Abra el archivo [`config.js`](config.js) y pegue la URL entre las comillas:
 window.TOX_API = "https://script.google.com/macros/s/XXXXXXXX/exec";
 ```
 
-Si prefiere no editar el archivo, déjelo vacío: la pantalla de ingreso pedirá la dirección la primera vez en cada dispositivo.
 
 ### 4. Publicar en GitHub Pages
 
@@ -52,26 +51,6 @@ Si prefiere no editar el archivo, déjelo vacío: la pantalla de ingreso pedirá
 - **Android (Chrome):** abra la dirección, menú **⋮ › Instalar aplicación** (o *Agregar a la pantalla principal*).
 
 Queda como una app con su ícono, a pantalla completa.
-
----
-
-## Usuarios y claves
-
-En la pestaña **Usuarios** de la hoja:
-
-| Nombre | Clave | Rol (editor o lector) |
-|---|---|---|
-| Administrador | (la que se generó) | editor |
-| Laura | k7m2x9pq | editor |
-| Contador | r4t8n2wd | lector |
-
-- **editor** puede registrar ventas, abonos, inventario, gastos y ajustes.
-- **lector** solo consulta y descarga reportes.
-- Para generar una clave segura use el menú **Toxinas › Generar clave para un usuario** dentro de la hoja.
-- Para quitarle el acceso a alguien, borre su fila o cámbiele la clave: la próxima vez que su celular se sincronice, la app le pedirá ingresar de nuevo.
-- Tras 8 claves equivocadas seguidas, ese usuario queda bloqueado 15 minutos.
-
-Comparta la pestaña *Usuarios* (y la hoja en general) solo con quien administra el negocio.
 
 ---
 

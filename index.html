@@ -249,13 +249,6 @@ details.more>div{display:grid;gap:14px;padding-top:8px}
 #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #toast .u{background:var(--yel);color:#101418;border:0;border-radius:999px;min-height:40px;padding:0 14px;font-weight:800;cursor:pointer}
 .ld{padding:60px 0;color:var(--mute);font-size:17px}
-.login{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;display:grid;place-items:center;padding:calc(24px + var(--st)) 20px calc(24px + var(--sb))}
-.login[hidden]{display:none}
-.login form{width:min(400px,100%);display:grid;gap:16px}
-.login h1{font-size:34px;font-weight:800;letter-spacing:-.025em;margin-bottom:6px}
-.lart{background:var(--yel);border-radius:16px;height:120px;display:grid;place-items:center}
-.lart svg{width:40px;height:80px}
-.login .b{width:100%}
 @media(max-width:1000px){.hero,.grid2,.onb{grid-template-columns:minmax(0,1fr)}.onb .art{min-height:180px}.qa{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:820px){
 .app{grid-template-columns:minmax(0,1fr)}
@@ -311,7 +304,6 @@ dialog.sheet{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0
     <div class="live" id="live"><i></i><span>Conectando…</span></div>
     <div id="who"></div>
     <button type="button" data-act="cfg" class="w">Ajustes</button>
-    <button type="button" data-act="logout">Cerrar sesión</button>
   </div>
 </aside>
 <main>
@@ -329,17 +321,6 @@ dialog.sheet{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0
 </main>
 </div>
 <nav class="tabs" id="tabs" aria-label="Secciones principales"></nav>
-<div id="login" class="login" hidden>
-  <form id="lf" novalidate>
-    <div class="lart" aria-hidden="true"><svg viewBox="0 0 30 60"><rect x="9" y="1" width="12" height="7" rx="2" fill="#101418"/><rect x="11" y="8" width="8" height="5" fill="#56616d"/><rect x="6" y="13" width="18" height="44" rx="4" fill="#fff" stroke="#101418" stroke-width="1.6"/><rect x="8" y="30" width="14" height="25" rx="2.5" fill="#7db4c7"/><rect x="6" y="36" width="18" height="9" fill="#101418"/></svg></div>
-    <div><h1>Control de toxinas</h1><p class="m">Ingresa con el usuario y la clave que te dio el administrador.</p></div>
-    <label class="f">Usuario<input name="user" id="l-user" autocomplete="username" autocapitalize="words" spellcheck="false"></label>
-    <label class="f">Clave<input name="pin" id="l-pin" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false"></label>
-    <details class="more" id="lsrv"><summary>Dirección del servidor</summary><div><label class="f">Dirección de la aplicación web de Google<small>Empieza por https://script.google.com/ y termina en /exec</small><input name="api" id="l-api" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label></div></details>
-    <p class="err" id="lerr" role="alert"></p>
-    <button type="submit" class="b" id="l-go">Ingresar</button>
-  </form>
-</div>
 <dialog id="dlg" aria-labelledby="dlgt"><form id="frm" novalidate></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
@@ -430,16 +411,15 @@ function setLive(s){live=s;for(const el of [$('#live'),$('#live2')]){el.classNam
   const bn=$('#banner');
   if(s==='slow')bn.textContent='Google Sheets aún no responde. Lo que ves puede estar desactualizado; la página sigue intentando.';
   else if(s==='bad')bn.textContent='Sin conexión con Google Sheets. Ves la última copia guardada en este dispositivo y se actualiza sola cuando vuelva la señal. Lo que registres ahora no se guardará.';
-  else if(sess&&!canW)bn.textContent='Tu usuario es de solo consulta. Pide al administrador el rol editor para registrar ventas y movimientos.';
   else bn.textContent='';
 }
 function setRO(){document.body.classList.toggle('ro',!canW);setLive(live)}
 const fail2=(code,msg)=>Object.assign(new Error(msg),{code});
 async function api(action,body={}){
   const url=API_URL();if(!url)throw fail2('setup','Falta la dirección del servidor de Google.');
-  let r;try{r=await fetch(url,{method:'POST',body:JSON.stringify({...body,action,user:sess?.user,pin:sess?.pin})})}catch{throw fail2('network','Sin conexión a internet o Google no responde. Inténtalo de nuevo.')}
+  let r;try{r=await fetch(url,{method:'POST',body:JSON.stringify({...body,action})})}catch{throw fail2('network','Sin conexión a internet o Google no responde. Inténtalo de nuevo.')}
   let j;try{j=await r.json()}catch{throw fail2('server','Google respondió algo inesperado. Revisa la dirección del servidor.')}
-  if(j&&j.error){if(j.error==='auth'&&action!=='login')logout('Tu clave cambió o tu usuario ya no existe. Ingresa de nuevo.');if(j.error==='readonly'&&sess){sess.role='lector';canW=false;setRO()}throw fail2(j.error,j.message||'Error del servidor.')}
+  if(j&&j.error){throw fail2(j.error,j.message||'Error del servidor.')}
   return j;
 }
 const CK=()=>'tox.cache:'+API_URL();
@@ -449,30 +429,22 @@ function apply(docs){const mp={};for(const d of docs){if(d.col==='config'){if(d.
 async function sync(){if(syncing||!sess)return;syncing=true;clearTimeout(pollT);
   try{const full=!since,j=await api('sync',{since,ver});if(!sess)return;if(full){for(const c of COLS)S[c]=[];S.cfg=null}apply(j.docs||[]);since=Math.max(1,(+j.now||0)-3000);ver=String(j.ver||'');
     const first=!ready();COLS.forEach(c=>S.ready[c]=true);S.ready.cfg=true;if(live!=='on')setLive('on');if(full||first||(j.docs||[]).length){draw();saveCache()}}
-  catch(e){if(sess&&e.code!=='auth')setLive('bad')}
+  catch(e){if(sess)setLive('bad')}
   finally{syncing=false;if(sess)pollT=setTimeout(sync,document.hidden?60000:15000)}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sess)sync()});
 addEventListener('online',()=>{if(sess)sync()});
-function showLogin(msg=''){const l=$('#login');l.hidden=false;$('#lerr').textContent=msg;const hasApi=!!String(window.TOX_API||'').trim();$('#lsrv').hidden=hasApi;if(!hasApi){$('#lsrv').open=!API_URL();$('#l-api').value=ls.get('api','')}setTimeout(()=>$('#l-user').focus(),50)}
-function start(){me=sess.name;canW=sess.role==='editor';setRO();$('#who').textContent=sess.name+(canW?'':', solo consulta');
+function start(){me=null;canW=true;setRO();$('#who').textContent='';
   if(loadCache()){COLS.forEach(c=>S.ready[c]=true);S.ready.cfg=true;brand();draw()}else{since=0;ver=''}
-  setLive('wait');const tm=setTimeout(()=>{if(live==='wait')setLive('slow')},10000);sync().finally(()=>clearTimeout(tm));
-  api('login').then(j=>{if(!sess)return;sess.name=j.name;sess.role=j.role;ls.set('sess',JSON.stringify(sess));me=j.name;canW=j.role==='editor';setRO();$('#who').textContent=j.name+(canW?'':', solo consulta')}).catch(()=>{})}
-function logout(msg=''){clearTimeout(pollT);sess=null;me=null;canW=false;ls.set('sess','');try{localStorage.removeItem(CK())}catch{}since=0;ver='';for(const c of COLS){S[c]=[];S.ready[c]=false}S.cfg=null;S.ready.cfg=false;if(dlg.open)dlg.close();$('#who').textContent='';setRO();draw();showLogin(msg)}
-$('#lf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),er=$('#lerr'),bt=$('#l-go');er.textContent='';
-  const a=String(fd.get('api')||'').trim();if(!String(window.TOX_API||'').trim()){if(!a){er.textContent='Pega la dirección del servidor que te dio el administrador.';$('#lsrv').open=true;return}if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(a)){er.textContent='La dirección debe empezar por https://script.google.com/';$('#lsrv').open=true;return}ls.set('api',a)}
-  const u=String(fd.get('user')||'').trim(),p=String(fd.get('pin')||'').trim();if(!u||!p){er.textContent='Escribe tu usuario y tu clave.';return}
-  sess={user:u,pin:p};bt.disabled=true;bt.textContent='Ingresando…';
-  try{const j=await api('login');sess.name=j.name;sess.role=j.role;ls.set('sess',JSON.stringify(sess));$('#login').hidden=true;e.target.reset();start()}catch(x){sess=null;er.textContent=x.message}finally{bt.disabled=false;bt.textContent='Ingresar'}};
-function boot(){go();try{sess=JSON.parse(ls.get('sess','')||'null')}catch{sess=null}if(!sess||!API_URL()){sess=null;showLogin();return}start()}
+  setLive('wait');const tm=setTimeout(()=>{if(live==='wait')setLive('slow')},10000);sync().finally(()=>clearTimeout(tm))}
+function boot(){go();sess={};if(!API_URL()){sess=null;setLive('bad');$('#banner').textContent='Falta la dirección del servidor de Google en el archivo config.js.';return}start()}
 const ready=()=>COLS.every(c=>S.ready[c]);
 function brand(){const n=cfg().business||'Control de toxinas';$('#bname').textContent=n;$('#mname').textContent=n}
 function errMsg(e){const c=e&&e.code;if(c==='readonly')return 'Tu usuario es de solo consulta: no puede registrar cambios.';if(c==='busy')return 'Google está ocupado con otro registro. Espera unos segundos e inténtalo de nuevo.';if(c==='too_large')return 'Este registro es demasiado grande para guardarlo.';return (e&&e.message)||'No se pudo guardar. Inténtalo de nuevo.'}
 const clean=o=>{const{id,...r}=o;return JSON.parse(JSON.stringify(r))};
-async function put(col,id,data){if(!sess)throw fail2('auth','Ingresa de nuevo para guardar.');const body={...clean(data),updatedAt:Date.now(),ub:me||null};
+async function put(col,id,data){if(!sess)throw fail2('setup','Falta la dirección del servidor de Google.');const body={...clean(data),updatedAt:Date.now(),ub:me||null};
   await api('put',{col,id,data:body});
   if(col==='config')S.cfg=body;else if(Array.isArray(S[col]))S[col]=[...S[col].filter(x=>x.id!==id),{...body,id}];draw();saveCache()}
-async function del(col,id){if(!sess)throw fail2('auth','Ingresa de nuevo para guardar.');await api('del',{col,id});if(Array.isArray(S[col]))S[col]=S[col].filter(x=>x.id!==id);draw();saveCache()}
+async function del(col,id){if(!sess)throw fail2('setup','Falta la dirección del servidor de Google.');await api('del',{col,id});if(Array.isArray(S[col]))S[col]=S[col].filter(x=>x.id!==id);draw();saveCache()}
 
 /* ---------- UI base ---------- */
 let tt;
@@ -697,7 +669,7 @@ async function dlCsv(k){
 
 /* ---------- menús ---------- */
 function quickMenu(){openDlg({title:'Registrar',sheet:true,body:`<div class="menu">${QA.map(([a,i,l],k)=>`<button type="button" class="${k?'':'pr'}" data-act="${a}">${icon(i)}${l}</button>`).join('')}<button type="button" data-act="newCli">${icon('clientes')}Nuevo cliente</button></div>`})}
-function moreMenu(){const w=$('#who').textContent;openDlg({title:'Más',sheet:true,body:`<div class="menu">${['inventario','clientes','gastos','reportes'].map(k=>`<button type="button" data-act="go" data-to="${k}">${icon(k)}${V[k].t}</button>`).join('')}<button type="button" class="w" data-act="cfg">${icon('cfg')}Ajustes</button><button type="button" data-act="logout">${icon('out')}Cerrar sesión</button></div><p class="m sm">${esc(LIVE[live])}${w?', '+esc(w):''}</p>`})}
+function moreMenu(){const w=$('#who').textContent;openDlg({title:'Más',sheet:true,body:`<div class="menu">${['inventario','clientes','gastos','reportes'].map(k=>`<button type="button" data-act="go" data-to="${k}">${icon(k)}${V[k].t}</button>`).join('')}<button type="button" class="w" data-act="cfg">${icon('cfg')}Ajustes</button></div><p class="m sm">${esc(LIVE[live])}${w?', '+esc(w):''}</p>`})}
 
 /* ---------- formularios ---------- */
 function prodForm(id){
@@ -972,8 +944,8 @@ function cfgForm(){
 }
 
 /* ---------- eventos ---------- */
-const ACT={newSale:()=>saleForm(),pay:t=>payForm(t.dataset.id),sale:t=>saleView(t.dataset.id),newProd:()=>prodForm(),prod:t=>prodForm(t.dataset.id),inEntry:t=>entryForm('ingreso',null,{pid:t.dataset.id}),adj:t=>entryForm('ajuste',null,{pid:t.dataset.pid,lot:t.dataset.lot}),entry:t=>entryForm(null,t.dataset.id),newCli:()=>cliForm(),cli:t=>cliView(t.dataset.id),stmt:t=>stmtView(t.dataset.id),newExp:()=>expForm(),exp:t=>expForm(t.dataset.id),cfg:()=>cfgForm(),go:t=>{if(dlg.open)dlg.close();location.hash=t.dataset.to},dl:t=>dlCsv(t.dataset.k),quick:()=>quickMenu(),more:()=>moreMenu(),logout:()=>logout()};
-const RO_OK=['sale','cli','stmt','go','dl','more','logout'];
+const ACT={newSale:()=>saleForm(),pay:t=>payForm(t.dataset.id),sale:t=>saleView(t.dataset.id),newProd:()=>prodForm(),prod:t=>prodForm(t.dataset.id),inEntry:t=>entryForm('ingreso',null,{pid:t.dataset.id}),adj:t=>entryForm('ajuste',null,{pid:t.dataset.pid,lot:t.dataset.lot}),entry:t=>entryForm(null,t.dataset.id),newCli:()=>cliForm(),cli:t=>cliView(t.dataset.id),stmt:t=>stmtView(t.dataset.id),newExp:()=>expForm(),exp:t=>expForm(t.dataset.id),cfg:()=>cfgForm(),go:t=>{if(dlg.open)dlg.close();location.hash=t.dataset.to},dl:t=>dlCsv(t.dataset.k),quick:()=>quickMenu(),more:()=>moreMenu()};
+const RO_OK=['sale','cli','stmt','go','dl','more'];
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const a=t.dataset.act;if(!canW&&!RO_OK.includes(a))return;if(ACT[a]){e.preventDefault();D=D||derive();ACT[a](t)}});
 dlg.addEventListener('close',()=>{if(!dlg.open){frm.innerHTML='';dlg.className=''}});
 dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
