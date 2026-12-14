@@ -902,11 +902,10 @@ async function stmtImage(cid){
   const paint=()=>{let y=0;
     box(0,0,W,220,ACC);
     T('Estado de cuenta',PX,102,{w:800,s:54,c:'#fff'});T('Corte al '+fdate(today()),PX,148,{w:600,s:24,c:'#dbe6ff'});
-    const iss=[c.business||snd.name,snd.name&&c.business?snd.name:'',docTxt(snd),snd.phone?'Tel. '+snd.phone:''].filter(Boolean);
-    iss.forEach((l,i)=>T(l,W-PX,92+i*34,{w:i?500:700,s:i?21:25,c:i?'#dbe6ff':'#fff',al:'right'}));
+    const iss=[c.business||snd.name].filter(Boolean);
+    iss.forEach((l,i)=>T(l,W-PX,102+i*34,{w:i?500:700,s:i?21:25,c:i?'#dbe6ff':'#fff',al:'right'}));
     y=280;T('Cliente',PX,y,{w:600,s:20,c:MUTE});y+=42;
     for(const l of wrap(x?.name||'Cliente',W-2*PX,800,34)){T(l,PX,y,{w:800,s:34});y+=42}
-    const cl=[docTxt(x),placeTxt(x),x?.phone?'Tel. '+x.phone:''].filter(Boolean).join(', ');if(cl){T(cl,PX,y,{w:500,s:22,c:MUTE});y+=34}
     y+=22;const bw=(W-2*PX-24)/2;
     box(PX,y,bw,128,null,LINE,16);box(PX+bw+24,y,bw,128,null,LINE,16);
     T('Saldo pendiente',PX+26,y+44,{w:600,s:21,c:MUTE});T(money(tb),PX+26,y+100,{w:800,s:44});
@@ -924,16 +923,16 @@ async function stmtImage(cid){
   const H=paint();cv.width=W;cv.height=Math.ceil(H);ctx=cv.getContext('2d');draw=true;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);paint();
   return new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error('No se pudo crear la imagen.')),'image/png'))}
 
-function stmtView(cid){
+function stmtView(cid,fromSale){
   D=derive();const x=D.C.get(cid),pend=pendOf(cid);
   const tb=sum(pend,bal),tv=sum(pend.filter(s=>overdue(s)),bal);
-  openDlg({title:'Estado de cuenta',sub:esc(nameC(cid))+(x?.phone?', '+esc(x.phone):''),
+  openDlg({title:fromSale?'Enviar estado de cuenta':'Estado de cuenta',sub:esc(nameC(cid))+(x?.phone?', '+esc(x.phone):''),
     body:`<div class="kpis" style="margin:0"><div><span>Saldo total</span><b>${money(tb)}</b></div><div><span>Vencido</span><b class="${tv?'neg':''}">${money(tv)}</b></div></div>
     ${pend.length?`<div class="rows">${pend.map(s=>row(esc(s.no)+', '+fdate(s.date),money(bal(s)),`Total ${money(tot(s))}, abonado ${money(paid(s))}`,overdue(s)?`<span class="st red">Vencida hace ${overdue(s)} días</span>`:`<span class="st warn">Vence ${fdate(s.due||s.date)}</span>`,`data-act="sale" data-id="${esc(s.id)}"`)).join('')}</div>`:'<p class="m">Este cliente no tiene saldos pendientes.</p>'}
     ${pend.length?`<figure class="kimg"><img id="k-img" alt="Vista previa del estado de cuenta"><figcaption class="m sm" id="k-cap">Preparando la imagen…</figcaption></figure>`:''}
-    <div class="acts">${pend.length?`<button type="button" class="b" id="k-share" disabled>Enviar imagen por WhatsApp</button><button type="button" class="b o" id="k-dl" disabled>Descargar imagen</button><a class="b o" href="${esc(waLink(x?.phone,stmtText(cid)))}" target="_blank" rel="noopener">Enviar como texto</a><button type="button" class="b o" id="k-copy">Copiar texto</button>`:''}<button type="button" class="b o" data-act="cli" data-id="${esc(cid)}">Ver cliente</button></div>
+    <div class="acts">${pend.length?`<button type="button" class="b o w" data-act="pay" data-id="${esc(cid)}">Registrar abono</button><button type="button" class="b o" id="k-dl" disabled>Descargar imagen</button><a class="b o" href="${esc(waLink(x?.phone,stmtText(cid)))}" target="_blank" rel="noopener">Enviar como texto</a><button type="button" class="b o" id="k-copy">Copiar texto</button>`:''}<button type="button" class="b o" data-act="cli" data-id="${esc(cid)}">Ver cliente</button></div>
     ${pend.length&&!x?.phone?'<p class="m sm">Agrega el celular del cliente para que WhatsApp abra directo su chat.</p>':''}`,
-    foot:`${cancelBtn('Cerrar')}${pend.length?`<button type="button" class="b w" data-act="pay" data-id="${esc(cid)}">Registrar abono</button>`:''}`,
+    foot:`${cancelBtn(fromSale?'Ahora no':'Cerrar')}${pend.length?`<button type="button" class="b" id="k-share" disabled>Enviar imagen por WhatsApp</button>`:''}`,
     wire(f){const b=f.querySelector('#k-copy');if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(stmtText(cid));toast('Estado de cuenta copiado')}catch{toast('El navegador no permitió copiar')}};
       const im=f.querySelector('#k-img');if(!im)return;let file=null;const cap=f.querySelector('#k-cap'),sh=f.querySelector('#k-share'),db=f.querySelector('#k-dl');
       const slug=String(x?.name||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -1055,6 +1054,7 @@ function saleForm(pre={}){
       await put('sales',id,s);
       if(cost>0){const cpay=fd.get('cpay')==='own'?'own':'biz';ls.set('payer',cpay);const rbn=cpay==='own'&&pd_>0&&fd.get('rbnow')?Math.min(cost,pd_):0;try{await put('expenses',uid(),{date,cat:fd.get('ccat'),amount:cost,payer:cpay,back:rbn?[{date,amount:rbn,method:fd.get('method')}]:[],desc:'Despacho venta '+no+', '+nameC(cid),sid:id,method:'',createdAt:Date.now(),by:me})}catch(e){toast('Venta '+no+' registrada, pero el gasto de despacho no se guardó. Regístralo en Gastos.');return}}
       toast(H?`Separado ${H.no} convertido en venta ${no}`:'Venta '+no+' registrada');
+      afterSale(id);
     }
   });
 }
@@ -1159,6 +1159,12 @@ function reimbForm(){
   });
 }
 
+const normTxt=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const LOCAL_CITY='tulua';
+/* Después de registrar una venta: aviso de envío (salvo entregas en Tuluá) y luego estado de cuenta si quedó a crédito */
+function afterSale(id){const s=S.sales.find(x=>x.id===id);if(!s)return;const x=S.clients.find(c=>c.id===s.cid);
+  const toStmt=()=>{const cur=S.sales.find(y=>y.id===id);if(cur&&bal(cur)>0)setTimeout(()=>stmtView(cur.cid,true),80)};
+  if(normTxt(x?.city)===LOCAL_CITY)toStmt();else setTimeout(()=>shipForm(id,toStmt),80)}
 const CARRIERS=['Servientrega','Interrapidísimo','Coordinadora','Envía','TCC','Deprisa','Domina','4-72','Mensajero propio'];
 function saldoForm(cid){
   const x=S.clients.find(c=>c.id===cid);if(!x)return;
@@ -1174,7 +1180,7 @@ function saldoForm(cid){
       toast('Saldo anterior de '+money(a)+' registrado')}
   });
 }
-function shipForm(id){
+function shipForm(id,then){
   const s=S.sales.find(x=>x.id===id);if(!s)return;D=derive();const x=D.C.get(s.cid),e=s.env||{};
   const msg=(car,g,foto)=>[`Hola ${x?.name||''}, le confirmamos el despacho de su pedido ${s.no} (${itemsTxt(s)}).`,'',`Transportadora: ${car||'por confirmar'}`,`Número de guía: ${g||'por confirmar'}`,'','Al recibirlo, guarde los viales en nevera entre 2 °C y 8 °C.'+(foto?' Le compartimos la foto de la guía.':''),'','Quedamos atentos.'].join('\n');
   const save=async(v,sent)=>{const cur=S.sales.find(y=>y.id===id);await put('sales',id,{...cur,env:{carrier:v.carrier,guide:v.guide,date:v.date,sent:sent?today():(cur.env?.sent||'')}});ls.set('carrier',v.carrier)};
@@ -1184,8 +1190,8 @@ function shipForm(id){
     <label class="f">Foto de la guía<small>Tómala o elígela de la galería. Va en el mensaje; la app no la guarda.</small><input type="file" name="photo" id="e-ph" accept="image/*" multiple></label>
     <label class="f">Mensaje para el cliente<small>Se arma solo; puedes cambiarlo</small><textarea name="msg" id="e-msg" rows="9"></textarea></label>
     <p class="m sm" id="e-hint"></p>`,
-    foot:`${cancelBtn()}<button type="submit" class="b o w">Guardar sin avisar</button><button type="button" class="b w" id="e-wa">Guardar y enviar por WhatsApp</button>`,
-    wire(f){const car=f.querySelector('#e-car'),g=f.querySelector('#e-g'),m=f.querySelector('#e-msg'),ph=f.querySelector('#e-ph'),hint=f.querySelector('#e-hint');
+    foot:`${cancelBtn(then?'Ahora no':'Cancelar')}<button type="submit" class="b o w">Guardar sin avisar</button><button type="button" class="b w" id="e-wa">Guardar y enviar por WhatsApp</button>`,
+    wire(f){if(then)f.querySelectorAll('[data-close],[data-close2]').forEach(b=>b.onclick=()=>{dlg.close();then()});const car=f.querySelector('#e-car'),g=f.querySelector('#e-g'),m=f.querySelector('#e-msg'),ph=f.querySelector('#e-ph'),hint=f.querySelector('#e-hint');
       let own=false;m.value=msg(car.value.trim(),g.value.trim(),0);m.addEventListener('input',e=>{if(e.isTrusted)own=true});
       const up=()=>{if(!own)m.value=msg(car.value.trim(),g.value.trim(),ph.files.length)};car.addEventListener('input',up);car.addEventListener('change',up);g.addEventListener('input',up);
       const canFiles=fs=>fs.length&&navigator.canShare&&navigator.canShare({files:fs});
@@ -1197,9 +1203,9 @@ function shipForm(id){
         const fs=[...ph.files];let p;
         if(canFiles(fs))p=navigator.share({files:fs,text:t}).then(()=>true,err=>err?.name!=='AbortError');
         else{window.open(waLink(x?.phone,t),'_blank','noopener');p=Promise.resolve(true)}
-        p.then(async ok=>{if(!ok){toast('No se envió. Puedes intentarlo otra vez.');return}try{await save(v,true);dlg.close();toast('Envío guardado. Revisa que el mensaje haya salido en WhatsApp.')}catch(err){fail(errMsg(err))}})}},
+        p.then(async ok=>{if(!ok){toast('No se envió. Puedes intentarlo otra vez.');return}try{await save(v,true);dlg.close();toast('Envío guardado. Revisa que el mensaje haya salido en WhatsApp.');then&&then()}catch(err){fail(errMsg(err))}})}},
     async submit(fd){const v={carrier:String(fd.get('carrier')||'').trim(),guide:String(fd.get('guide')||'').trim(),date:fd.get('edate')||today()};
-      if(!v.carrier||!v.guide)return fail('Escribe la transportadora y el número de guía.');await save(v,false);toast('Envío guardado')}
+      if(!v.carrier||!v.guide)return fail('Escribe la transportadora y el número de guía.');await save(v,false);toast('Envío guardado');if(then){dlg.close();then()}}
   });
 }
 
