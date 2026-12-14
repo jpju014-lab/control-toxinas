@@ -897,7 +897,7 @@ function cliForm(id,back,after){
     <label class="f">Tipo de cliente<select name="kind" id="c-kind">${KINDS.map(k=>opt(k,k,k===x?.kind)).join('')}</select></label>
     <label class="f">Correo<input name="email" id="c-email" type="email" inputmode="email" value="${esc(x?.email||'')}"></label>
     <label class="f">Notas<textarea name="note" id="c-note" rows="2" placeholder="Médico a cargo, horario de recepción">${esc(x?.note||'')}</textarea></label></div></details>`,
-    foot:`${x&&!has?'<button type="button" class="b d sp w" id="c-del">Eliminar</button>':''}${cancelBtn()}<button type="submit" class="b w">${x?'Guardar':'Crear cliente'}</button>`,
+    foot:`${x&&!has?'<button type="button" class="b d sp w" id="c-del">Eliminar cliente</button>':x?'<span class="m sm sp" style="max-width:220px">Tiene ventas registradas: no se puede eliminar.</span>':''}${cancelBtn()}<button type="submit" class="b w">${x?'Guardar':'Crear cliente'}</button>`,
     wire(f){arm(f.querySelector('#c-del'),async()=>{const copy=clean(x);await del('clients',id);dlg.close();toast('Cliente eliminado',()=>put('clients',id,copy))});
       if(back)f.querySelectorAll('[data-close],[data-close2]').forEach(b=>b.onclick=()=>{dlg.close();setTimeout(()=>saleForm({...back,cid:''}),60)})},
     async submit(fd){const name=String(fd.get('name')||'').trim();if(!name)return fail('Escribe el nombre o la razón social del cliente.');
@@ -915,8 +915,11 @@ function stmtRows(cid){const L=[];
   for(const s of pendOf(cid)){const od=overdue(s),dueT=s.due?(od?'venció el ':'vence el ')+fdate(s.due):'',ref=isSaldo(s)?'el saldo anterior':s.no;
     const meta=[isSaldo(s)?'':s.no,dueT].filter(Boolean).join(', ');
     if(isSaldo(s))L.push({d:s.date,t:'Saldo anterior'+(s.note?': '+s.note:''),m:meta,red:!!od,v:sub(s)});
-    else{(s.items||[]).forEach((i,k)=>L.push({d:s.date,t:pname(D.P.get(i.pid)),m:k?'':meta,red:!k&&!!od,q:+i.qty||0,u:+i.price||0,v:(+i.qty||0)*(+i.price||0)}));
-      if(+s.disc)L.push({d:s.date,t:'Descuento',m:s.no,v:-s.disc});if(+s.ship)L.push({d:s.date,t:'Flete',m:s.no,v:+s.ship})}
+    else{const g=new Map();for(const i of s.items||[]){const k=i.pid+'|'+(+i.price||0);const o=g.get(k)||{pid:i.pid,u:+i.price||0,q:0};o.q+=+i.qty||0;g.set(k,o)}
+      const gs=[...g.values()],one=gs.length===1;
+      const sub=gs.map(o=>`${num(o.q)} × ${pname(D.P.get(o.pid))}${one?'':', '+money(o.u)+' c/u'}`);
+      if(+s.disc)sub.push('Descuento −'+money(s.disc));if(+s.ship)sub.push('Flete '+money(s.ship));
+      L.push({d:s.date,t:'Venta '+s.no,sub,m:dueT,red:!!od,q:sum(gs,o=>o.q),u:one&&!+s.disc&&!+s.ship?gs[0].u:0,v:tot(s)})}
     for(const p of s.pays||[])L.push({d:p.date,t:payTxt(p.method),m:'Aplicado a '+ref,v:-(+p.amount||0),pay:1})}
   L.sort((a,b)=>String(a.d).localeCompare(String(b.d))||(a.pay||0)-(b.pay||0));
   let run=0;for(const r of L){run+=r.v;r.b=run}return L}
@@ -945,9 +948,10 @@ async function stmtImage(cid){
     T('Vencido',PX+bw+50,y+44,{w:600,s:21,c:MUTE});T(money(tv),PX+bw+50,y+100,{w:800,s:44,c:tv?RED:INK});
     y+=128+44;
     box(PX,y,W-2*PX,54,'#eef2f8',null,10);for(const k of C)T(k.h,k.tx,y+35,{w:700,s:19,c:MUTE,al:k.r?'right':'left'});y+=54;
-    for(const r of rows){const ls=wrap(r.t,C[1].w-16,700,22),h=Math.max(66,18+ls.length*29+(r.m?27:0)+12),b0=y+40;
+    for(const r of rows){const ls=wrap(r.t,C[1].w-16,700,22),ss=(r.sub||[]).flatMap(t=>wrap(t,C[1].w-16,500,19)),h=Math.max(66,18+ls.length*29+ss.length*26+(r.m?27:0)+12),b0=y+40;
       T(fdate(r.d),C[0].tx,b0,{w:500,s:21});ls.forEach((l,i)=>T(l,C[1].tx,b0+i*29,{w:700,s:22}));
-      if(r.m)T(r.m,C[1].tx,b0+ls.length*29-2,{w:500,s:18,c:r.red?RED:MUTE});
+      ss.forEach((l,i)=>T(l,C[1].tx,b0+ls.length*29+i*26-2,{w:500,s:19,c:'#2b333b'}));
+      if(r.m)T(r.m,C[1].tx,b0+ls.length*29+ss.length*26-2,{w:500,s:18,c:r.red?RED:MUTE});
       if(r.q)T(num(r.q),C[2].tx,b0,{w:500,s:21,al:'right'});if(r.u)T(money(r.u),C[3].tx,b0,{w:500,s:21,al:'right'});
       T(mny(r.v),C[4].tx,b0,{w:600,s:21,c:r.v<0?OK:INK,al:'right'});T(money(r.b),C[5].tx,b0,{w:700,s:21,al:'right'});
       y+=h;hl(y)}
