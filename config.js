@@ -1,4 +1,2 @@
-// Dirección de la aplicación web de Google Apps Script (termina en /exec).
-// Pégala entre las comillas después de publicar el servidor (ver README.md).
-// Si la dejas vacía, la app la pide en la pantalla de ingreso.
-window.TOX_API = "";
+// Dirección del servidor (Apps Script publicado como aplicación web).
+window.TOX_API = "https://script.google.com/macros/s/AKfycbwEeDzwYa3GDCTQggTF9O7l5-GUjyoaSJ8byvLAHg9cWYSguD7CNoSMZq-nukEdOXwJLA/exec";

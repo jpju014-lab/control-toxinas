@@ -33,6 +33,10 @@ var COLECCIONES = {
 var FIJAS = ['Código', 'Actualizado', 'Por', 'Borrado'];
 var HOJA_USUARIOS = 'Usuarios';
 
+// Si el script se creó aparte (no desde Extensiones > Apps Script de la hoja),
+// escribe aquí el código de la hoja: la parte de su dirección entre /d/ y /edit.
+var HOJA_ID = '';
+
 /* ------------------------------------------------------------------ */
 /* Menú e instalación                                                  */
 /* ------------------------------------------------------------------ */
@@ -147,7 +151,17 @@ function exigirEditor(u) {
 /* Datos                                                               */
 /* ------------------------------------------------------------------ */
 
-function libro() { return SpreadsheetApp.getActiveSpreadsheet(); }
+var _libro = null;
+function libro() {
+  if (_libro) return _libro;
+  _libro = SpreadsheetApp.getActiveSpreadsheet();
+  if (!_libro) {
+    var id = HOJA_ID || PropertiesService.getScriptProperties().getProperty('HOJA_ID');
+    if (!id) throw fallo('setup', 'El script no está dentro de la hoja: escribe el código de la hoja en HOJA_ID.');
+    _libro = SpreadsheetApp.openById(id);
+  }
+  return _libro;
+}
 
 function hojaCol(col) {
   var def = COLECCIONES[col], ss = libro();
