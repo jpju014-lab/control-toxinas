@@ -470,6 +470,8 @@ function derive(){
 }
 const lotsOf=pid=>D.lots.filter(l=>l.pid===pid).sort((a,b)=>(a.exp||'9999').localeCompare(b.exp||'9999'));
 const vigQ=pid=>sum(lotsOf(pid).filter(vig),l=>l.q);
+const lname=id=>(cfg().lists.find(l=>l.id===id)||{}).name||cap(String(id||'general'));
+const VAL_LIST='mayorista';
 const price=(p,list)=>{const pr=(p&&p.prices)||{};return +(pr[list]??pr.general??0)||0};
 const nameC=id=>D.C.get(id)?.name||'Cliente eliminado';
 
@@ -620,7 +622,7 @@ const holdRow=s=>row(esc(nameC(s.cid)),num(units(s))+(units(s)===1?' vial':' via
 const bars=(arr,mx,cls,lab)=>arr.map(([k,v,x])=>`<div class="hb ${cls}"><span class="hl">${esc(k)}</span><span class="hv">${money(v)}</span><span class="tk"><i style="width:${Math.max(0,v/Math.max(1,mx)*100).toFixed(1)}%"></i></span><span class="hs">${esc(lab(x))}</span></div>`).join('');
 
 function onboarding(){return `<div class="onb"><div><h2>Empieza por tu catálogo</h2><p class="m">Todo lo que registres aquí lo ven al instante las personas con quienes compartas esta página, desde el celular o el computador.</p>
-<ol><li><b>Crea tus productos y precios</b><span class="m">Cada presentación con su precio por lista: general, mayorista o especial.</span><button type="button" class="b w" data-act="newProd">Crear producto</button></li>
+<ol><li><b>Crea tus productos y precios</b><span class="m">Cada presentación con su precio en cada lista de precios.</span><button type="button" class="b w" data-act="newProd">Crear producto</button></li>
 <li><b>Registra el inventario por lote</b><span class="m">Número de lote, fecha de vencimiento y viales que llegan.</span></li>
 <li><b>Agrega clientes y registra ventas</b><span class="m">El stock se descuenta solo y la cartera se actualiza con cada abono.</span></li></ol></div>
 <div class="art" aria-hidden="true"><svg viewBox="0 0 300 260"><ellipse cx="150" cy="240" rx="120" ry="10" fill="#101418" opacity=".12"/>${[[60,.35],[125,.8],[190,.55]].map(([x,f])=>`<g transform="translate(${x} 20)"><rect x="14" y="0" width="22" height="16" rx="4" fill="#101418"/><rect x="18" y="16" width="14" height="10" fill="#56616d"/><rect x="4" y="26" width="42" height="190" rx="10" fill="#fff" stroke="#101418" stroke-width="2.5"/><rect x="9" y="${26+180*(1-f)}" width="32" height="${180*f-6}" rx="6" fill="#7db4c7"/><rect x="12" y="40" width="5" height="150" rx="2.5" fill="#fff" opacity=".7"/><rect x="4" y="110" width="42" height="40" fill="#101418"/><rect x="10" y="122" width="30" height="4" rx="2" fill="#8fb3ff"/><rect x="10" y="132" width="20" height="4" rx="2" fill="#fff" opacity=".6"/></g>`).join('')}</svg></div></div>`}
@@ -652,11 +654,11 @@ function bInicio(){
     <div class="rows">${cl.slice(0,4).map(o=>row(esc(nameC(o.cid)),money(o.b),`${num(o.n)} ${o.n===1?'venta pendiente':'ventas pendientes'}`,o.od?`<span class="st red">Vencido hace ${o.od} días</span>`:`<span class="st warn">Vence ${fdate(o.next)}</span>`,`data-act="stmt" data-id="${esc(o.cid)}"`)).join('')}</div>${cl.length>4?`<p class="m sm" style="padding-top:8px">Y ${num(cl.length-4)} ${cl.length-4===1?'cliente':'clientes'} más en Cartera.</p>`:''}`:'<p class="empty">No hay cuentas por cobrar: todas las ventas están pagadas.</p>'}</section>`;
   /* inventario */
   const avail=sum([...D.stock.values()],x=>Math.max(0,x)),held=sum([...D.held.values()],x=>x);
-  const val=sum(S.products,p=>(Math.max(0,D.stock.get(p.id)||0)+(D.held.get(p.id)||0))*price(p,'mayorista'));
+  const val=sum(S.products,p=>(Math.max(0,D.stock.get(p.id)||0)+(D.held.get(p.id)||0))*price(p,VAL_LIST));
   const prods=S.products.filter(p=>p.active!==false).sort((a,b)=>(D.stock.get(b.id)||0)-(D.stock.get(a.id)||0)||byName(a,b));
   const invRows=prods.map(p=>{const q=D.stock.get(p.id)||0,h=D.held.get(p.id)||0,nx=lotsOf(p.id).find(l=>l.q+l.hold>0&&l.exp&&daysTo(l.exp)>=0);
     return `<div class="hb"><span class="hl">${esc(pname(p))}</span><span class="hv ${q<=0?'neg':''}">${num(q)} ${q===1?'disponible':'disponibles'}</span><span class="hs">${cap([h?num(h)+(h===1?' separado':' separados'):'',q<=0?'sin existencias':'',nx?'próximo vencimiento '+fdate(nx.exp):''].filter(Boolean).join(', ')||'sin lotes vigentes')}</span></div>`}).join('');
-  const invH=`<section class="p"><header><h2>Inventario</h2><a href="#inventario">Ver inventario</a></header><div class="kpis"><div><span>Disponibles</span><b>${num(avail)}</b></div><div><span>Separados</span><b>${num(held)}</b></div><div><span>Valor a precio mayorista</span><b>${money(val)}</b></div></div>
+  const invH=`<section class="p"><header><h2>Inventario</h2><a href="#inventario">Ver inventario</a></header><div class="kpis"><div><span>Disponibles</span><b>${num(avail)}</b></div><div><span>Separados</span><b>${num(held)}</b></div><div><span>Valor a precio ${esc(lname(VAL_LIST).toLowerCase())}</span><b>${money(val)}</b></div></div>
     ${invRows||'<p class="empty">No hay productos activos.</p>'}${D.holds.length?`<h3>Mercancía separada</h3><div class="rows">${D.holds.slice().sort((a,b)=>String(a.until||'9').localeCompare(String(b.until||'9'))).slice(0,4).map(holdRow).join('')}</div>`:''}</section>`;
   /* comportamiento */
   const d=new Date(),ms=[];
@@ -720,7 +722,7 @@ function bInv(){
   const c=cfg(),q=F.q.trim().toLowerCase();
   let ps=S.products.slice().sort((a,b)=>(a.active===false)-(b.active===false)||(D.stock.get(b.id)||0)-(D.stock.get(a.id)||0)||byName(a,b));
   if(q)ps=ps.filter(p=>(pname(p)+' '+(p.brand||'')+' '+lotsOf(p.id).map(l=>l.lot).join(' ')).toLowerCase().includes(q));
-  const totalV=sum(S.products,p=>(Math.max(0,D.stock.get(p.id)||0)+(D.held.get(p.id)||0))*price(p,'mayorista'));
+  const totalV=sum(S.products,p=>(Math.max(0,D.stock.get(p.id)||0)+(D.held.get(p.id)||0))*price(p,VAL_LIST));
   const hl=D.holds.slice().sort((a,b)=>String(a.until||'9').localeCompare(String(b.until||'9')));
   const heldT=sum(hl,units),nhc=new Set(hl.map(s=>s.cid)).size;
   const rows=ps.map(p=>{const qn=D.stock.get(p.id)||0,hq=D.held.get(p.id)||0;
@@ -730,7 +732,7 @@ function bInv(){
   const mv=[...S.entries.map(e=>({d:e.date,ca:e.createdAt||0,pid:e.pid,lot:e.lot,q:+e.qty||0,t:e.kind==='ingreso'?'Ingreso':'Ajuste: '+(e.reason||''),a:`data-act="entry" data-id="${esc(e.id)}"`})),
     ...D.active.filter(s=>!s.nostock).flatMap(s=>(s.items||[]).map(i=>({d:s.date,ca:s.createdAt||0,pid:i.pid,lot:i.lot,q:-(+i.qty||0),t:'Venta '+s.no+', '+nameC(s.cid),a:`data-act="sale" data-id="${esc(s.id)}"`})))]
     .sort((a,b)=>String(b.d).localeCompare(String(a.d))||b.ca-a.ca).slice(0,60);
-  return `<div class="kpis" style="margin-top:12px"><div><span>Disponibles</span><b>${num(sum([...D.stock.values()],x=>Math.max(0,x)))}</b></div><div><span>Separados</span><b>${num(heldT)}</b></div><div><span>Valor a precio mayorista</span><b>${money(totalV)}</b></div><div><span>Lotes activos</span><b>${num(D.lots.filter(l=>l.q+l.hold>0).length)}</b></div></div>
+  return `<div class="kpis" style="margin-top:12px"><div><span>Disponibles</span><b>${num(sum([...D.stock.values()],x=>Math.max(0,x)))}</b></div><div><span>Separados</span><b>${num(heldT)}</b></div><div><span>Valor a precio ${esc(lname(VAL_LIST).toLowerCase())}</span><b>${money(totalV)}</b></div><div><span>Lotes activos</span><b>${num(D.lots.filter(l=>l.q+l.hold>0).length)}</b></div></div>
   ${hl.length&&!q?`<section class="p" style="margin-top:14px"><header><h2>Mercancía separada</h2><span class="m sm">${num(heldT)} ${heldT===1?'vial':'viales'} para ${num(nhc)} ${nhc===1?'cliente':'clientes'}</span></header><div class="rows">${hl.map(holdRow).join('')}</div></section><h2 style="font-size:20px;font-weight:800;margin-top:30px;padding-top:14px;border-top:2px solid var(--ink)">Productos</h2>`:''}
   ${rows||'<p class="empty">Ningún producto coincide con la búsqueda.</p>'}
   <details class="kx"><summary>Movimientos de inventario</summary>${mv.length?`<div class="rows">${mv.map(m=>row(esc(pname(D.P.get(m.pid))),`<span style="color:${m.q<0?'var(--red)':'var(--ok)'}">${m.q>0?'+':''}${num(m.q)}</span>`,`${fdate(m.d)}, lote ${esc(m.lot||'')}`,esc(m.t),m.a)).join('')}</div>`:'<p class="empty">Aún no hay movimientos.</p>'}</details>`;
@@ -1023,7 +1025,7 @@ function cliView(id){
   const act=sl.filter(s=>s.status!=='anulada'),c=cfg(),b=sum(act,bal);
   openDlg({title:x.name,sub:esc([x.kind,placeTxt(x)].filter(Boolean).join(', ')),
     body:`<div class="kpis" style="margin:0"><div><span>Comprado</span><b>${money(sum(act.filter(s=>!isSaldo(s)),tot))}</b></div><div><span>Viales</span><b>${num(sum(act,units))}</b></div><div><span>Saldo</span><b class="${b>0?'neg':''}">${money(b)}</b></div></div>
-    <dl class="meta"><div><dt>Documento</dt><dd>${esc(docTxt(x)||'—')}</dd></div><div><dt>Teléfono</dt><dd>${esc(x.phone||'—')}</dd></div><div><dt>Lista de precios</dt><dd>${esc((c.lists.find(l=>l.id===x.list)||{name:'General'}).name)}</dd></div><div><dt>Plazo</dt><dd>${x.plazo?num(x.plazo)+' días':'De contado'}</dd></div></dl>
+    <dl class="meta"><div><dt>Documento</dt><dd>${esc(docTxt(x)||'—')}</dd></div><div><dt>Teléfono</dt><dd>${esc(x.phone||'—')}</dd></div><div><dt>Lista de precios</dt><dd>${esc(lname(x.list||'general'))}</dd></div><div><dt>Plazo</dt><dd>${x.plazo?num(x.plazo)+' días':'De contado'}</dd></div></dl>
     <dl class="meta"><div><dt>Dirección de envío</dt><dd>${esc([addrTxt(x),placeTxt(x)].filter(Boolean).join(', ')||'Sin dirección')}</dd></div></dl>
     ${x.note?`<p>${esc(x.note)}</p>`:''}
     <div class="acts">${b>0?`<button type="button" class="b o" data-act="stmt" data-id="${esc(id)}">Estado de cuenta</button>`:''}<button type="button" class="b o w" data-act="guide" data-cid="${esc(id)}">Imprimir guía</button><button type="button" class="b o w" data-act="hold" data-cid="${esc(id)}">Separar mercancía</button><button type="button" class="b o w" data-act="saldo" data-cid="${esc(id)}">Saldo anterior</button><button type="button" class="b o w" id="c-ed">Editar datos</button></div>
@@ -1289,7 +1291,7 @@ function saleView(id){
     <div>${SA?`<div class="hb"><span class="hl">Saldo anterior${s.note?', '+esc(s.note):''}</span><span class="hv">${money(sub(s))}</span><span class="hs">Deuda que viene de antes de usar la app</span></div>`:(s.items||[]).map(i=>`<div class="hb"><span class="hl">${num(i.qty)}× ${esc(pname(D.P.get(i.pid)))}</span><span class="hv">${money(i.qty*i.price)}</span><span class="hs">${s.nostock?'Venta anterior al inventario de la app':'Lote '+esc(i.lot)}, ${money(i.price)} por vial</span></div>`).join('')}</div>
     ${SA?'':`<h3>Envío</h3>${s.env?`<dl class="meta"><div><dt>Transportadora</dt><dd>${esc(s.env.carrier)}</dd></div><div><dt>Guía</dt><dd>${esc(s.env.guide)}</dd></div><div><dt>Despachado</dt><dd>${fdate(s.env.date)}</dd></div><div><dt>Aviso al cliente</dt><dd>${s.env.sent?'Enviado el '+fdate(s.env.sent):'Sin enviar'}</dd></div></dl>`:''}<div class="acts"><button type="button" class="b o w" data-act="ship" data-id="${esc(s.id)}">${s.env?'Editar envío o reenviar aviso':'Registrar envío y avisar por WhatsApp'}</button></div>`}
     <div class="sum">${s.disc||s.ship?`<div><span>Productos</span><span>${money(sub(s))}</span></div>`:''}${s.disc?`<div><span>Descuento</span><span>−${money(s.disc)}</span></div>`:''}${s.ship?`<div><span>Flete</span><span>${money(s.ship)}</span></div>`:''}<div class="t"><span>Total</span><span>${money(tot(s))}</span></div><div><span>Abonado</span><span>${money(paid(s))}</span></div><div><b>Saldo</b><b class="${b>0?'neg':''}">${money(b)}</b></div></div>
-    <dl class="meta"><div><dt>Fecha límite de pago</dt><dd>${fdate(s.due)||'—'}</dd></div><div><dt>Lista</dt><dd>${esc((c.lists.find(l=>l.id===s.list)||{name:s.list||'General'}).name)}</dd></div><div><dt>Registró</dt><dd>${esc(by||'Equipo')}</dd></div>${s.heldNo?`<div><dt>Venía del separado</dt><dd>${esc(s.heldNo)}, ${fdate(s.heldOn)}</dd></div>`:''}</dl>
+    <dl class="meta"><div><dt>Fecha límite de pago</dt><dd>${fdate(s.due)||'—'}</dd></div><div><dt>Lista</dt><dd>${esc(lname(s.list||'general'))}</dd></div><div><dt>Registró</dt><dd>${esc(by||'Equipo')}</dd></div>${s.heldNo?`<div><dt>Venía del separado</dt><dd>${esc(s.heldNo)}, ${fdate(s.heldOn)}</dd></div>`:''}</dl>
     <h3>Pagos</h3>${(s.pays||[]).length?`<div>${s.pays.map((p,i)=>`<div class="hb"><span class="hl">${fdate(p.date)}, ${esc(p.method||'')}</span><span class="hv">${money(p.amount)}<button type="button" class="lk w" data-act="payEdit" data-id="${esc(s.id)}" data-i="${i}" style="margin-left:12px">Editar</button></span></div>`).join('')}</div>`:'<p class="m">Sin pagos registrados.</p>'}
     ${s.status!=='anulada'&&b>0?`<div class="g2 w"><label class="f">Abono<input class="money" name="amt" id="v-amt" inputmode="numeric" value="${fin(b)}" autocomplete="off"></label><label class="f">Medio<select name="pmet" id="v-pm">${METHODS.map(m=>opt(m,m)).join('')}</select></label><label class="f">Fecha<input type="date" name="pdate" id="v-pd" value="${today()}"></label></div><div id="v-rbw" class="w"></div><button type="submit" class="b w" style="justify-self:start">Registrar abono</button>`:''}
     ${linked.length?`<h3>Gastos de esta venta</h3><div>${linked.map(e=>`<div class="hb"><span class="hl">${esc(e.cat)}</span><span class="hv">${money(e.amount)}</span><span class="hs">${esc(e.desc||'')}</span></div>`).join('')}</div>`:''}
