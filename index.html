@@ -909,7 +909,7 @@ function cliForm(id,back,after){
 const waLink=(phone,txt)=>{let d=String(phone||'').replace(/\D/g,'');if(d.length===10)d='57'+d;return 'https://wa.me/'+(d.length>=11?d:'')+'?text='+encodeURIComponent(txt)};
 const pendOf=cid=>D.active.filter(s=>s.cid===cid&&bal(s)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 function stmtText(cid){const x=D.C.get(cid),c=cfg(),pend=pendOf(cid);
-  return [`Hola ${x?.name||''}, este es su estado de cuenta${c.business?' con '+c.business:''} al ${fdate(today())}:`,'',...pend.map(s=>`${isSaldo(s)?'Saldo anterior':s.no} del ${fdate(s.date)}: saldo ${money(bal(s))}${overdue(s)?` (venció el ${fdate(s.due)})`:s.due?` (vence el ${fdate(s.due)})`:''}`),'',`Total pendiente: ${money(sum(pend,bal))}`].join('\n')}
+  return [`Hola ${x?.name||''}, este es su estado de cuenta al ${fdate(today())}:`,'',...pend.map(s=>`${isSaldo(s)?'Saldo anterior':s.no} del ${fdate(s.date)}: saldo ${money(bal(s))}${overdue(s)?` (venció el ${fdate(s.due)})`:s.due?` (vence el ${fdate(s.due)})`:''}`),'',`Total pendiente: ${money(sum(pend,bal))}`].join('\n')}
 const payTxt=m=>!m?'Abono':m==='Efectivo'?'Abono en efectivo':'Abono por '+(['Transferencia','Tarjeta','Consignación'].includes(m)?m.toLowerCase():m);
 function stmtRows(cid){const L=[];
   for(const s of pendOf(cid)){const od=overdue(s),dueT=s.due?(od?'venció el ':'vence el ')+fdate(s.due):'',ref=isSaldo(s)?'el saldo anterior':s.no;
@@ -938,8 +938,6 @@ async function stmtImage(cid){
   const paint=()=>{let y=0;
     box(0,0,W,220,ACC);
     T('Estado de cuenta',PX,102,{w:800,s:54,c:'#fff'});T('Corte al '+fdate(today()),PX,148,{w:600,s:24,c:'#dbe6ff'});
-    const iss=[c.business||snd.name].filter(Boolean);
-    iss.forEach((l,i)=>T(l,W-PX,102+i*34,{w:i?500:700,s:i?21:25,c:i?'#dbe6ff':'#fff',al:'right'}));
     y=280;T('Cliente',PX,y,{w:600,s:20,c:MUTE});y+=42;
     for(const l of wrap(x?.name||'Cliente',W-2*PX,800,34)){T(l,PX,y,{w:800,s:34});y+=42}
     y+=22;const bw=(W-2*PX-24)/2;
@@ -980,7 +978,7 @@ function payEdit(sid,i){
   const same=(a,b)=>a&&b&&a.date===b.date&&+a.amount===+b.amount&&(a.method||'')===(b.method||'');
   const ixOf=pays=>same(pays[i],p)?i:pays.findIndex(x=>same(x,p));
   const max=tot(s)-(paid(s)-(+p.amount||0)),mets=METHODS.includes(p.method)||!p.method?METHODS:[p.method,...METHODS];
-  openDlg({title:'Pago de '+fdate(p.date),sub:esc(nameC(s.cid))+', '+esc(docLbl(s).toLowerCase()),
+  openDlg({title:'Pago de '+fdate(p.date),sub:esc(nameC(s.cid))+', '+esc((isSaldo(s)?'saldo anterior ':'venta ')+s.no),
     body:`<div class="g2"><label class="f">Valor<small>Hasta ${money(max)}, lo que falta de esta ${isSaldo(s)?'deuda':'venta'}</small><input class="money" name="amt" id="pe-amt" inputmode="numeric" autocomplete="off" value="${fin(p.amount)}"></label><label class="f">Medio de pago<select name="met" id="pe-m">${mets.map(m=>opt(m,m,m===p.method)).join('')}</select></label></div>
     <label class="f">Fecha del pago<input type="date" name="date" id="pe-d" value="${esc(p.date||today())}"></label>`,
     foot:`<button type="button" class="b d sp w" id="pe-del">Eliminar pago</button>${cancelBtn()}<button type="submit" class="b w">Guardar cambios</button>`,
@@ -1338,7 +1336,7 @@ function cfgForm(){
   const c=cfg(),sn={...DEF.sender,...(c.sender||{})};
   const rw=l=>`<div class="lr"><input data-lid="${esc(l.id)}" value="${esc(l.name)}" aria-label="Nombre de la lista"><button type="button" class="rm" data-rl aria-label="Quitar lista">×</button></div>`;
   openDlg({title:'Ajustes',sub:'Aplican para todas las personas que usan esta página',
-    body:`<label class="f">Nombre del negocio<small>Sale arriba en la app y en las guías</small><input name="business" id="a-bus" value="${esc(c.business||'')}" placeholder="Control de toxinas"></label>
+    body:`<label class="f">Nombre del negocio<small>Solo se ve dentro de la app; no sale en guías ni estados de cuenta</small><input name="business" id="a-bus" value="${esc(c.business||'')}" placeholder="Control de toxinas"></label>
     <h3>Remitente de las guías</h3>
     <label class="f">Nombre o razón social<input name="s_name" id="a-sname" value="${esc(sn.name)}" autocomplete="off"></label>
     <div class="g2"><label class="f">Documento<select name="s_docType" id="a-sdt">${DOCT.map(d=>opt(d,d,d===(sn.docType||'CC'))).join('')}</select></label><label class="f">Número<input name="s_doc" id="a-sdoc" inputmode="numeric" autocomplete="off" value="${esc(sn.doc)}"></label></div>
