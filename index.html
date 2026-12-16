@@ -966,6 +966,23 @@ function cliForm(id,back,after){
 }
 
 const waLink=(phone,txt)=>{let d=String(phone||'').replace(/\D/g,'');if(d.length===10)d='57'+d;return 'https://wa.me/'+(d.length>=11?d:'')+'?text='+encodeURIComponent(txt)};
+/* Imagen y texto en un solo mensaje de WhatsApp. Cada equipo lo permite distinto:
+   Android recibe los dos juntos; iPhone descarta el texto, así que va copiado para pegarlo en el comentario;
+   en computador el chat se abre con el texto y la imagen va copiada para pegarla encima. */
+const DEV=(()=>{const u=navigator.userAgent;return /Android/i.test(u)?'android':/iPhone|iPad|iPod/i.test(u)||(/Mac/.test(u)&&navigator.maxTouchPoints>1)?'ios':'pc'})();
+const canFiles=fs=>DEV!=='pc'&&fs.length&&navigator.canShare&&navigator.canShare({files:fs});
+const waHow=who=>DEV==='pc'?`Se abre el chat de ${who} con el mensaje escrito y la imagen queda copiada. No envíes todavía: pulsa Ctrl+V para pegar la imagen y envía todo junto.`:DEV==='ios'?`Elige WhatsApp y el chat de ${who}. El mensaje queda copiado: mantén presionado el espacio de comentario debajo de la imagen, toca Pegar y envía.`:`Elige WhatsApp y el chat de ${who}: la imagen lleva el mensaje debajo. Si no sale, pégalo en el comentario; queda copiado.`;
+async function onePng(fs){const bs=await Promise.all(fs.map(f=>createImageBitmap(f))),W=Math.min(1600,Math.max(...bs.map(b=>b.width))),hs=bs.map(b=>Math.round(b.height*Math.min(1,W/b.width))),cv=document.createElement('canvas');cv.width=W;cv.height=sum(hs,h=>h)+16*(hs.length-1);
+  const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);let y=0;bs.forEach((b,i)=>{const w=Math.round(b.width*Math.min(1,W/b.width));c.drawImage(b,Math.round((W-w)/2),y,w,hs[i]);y+=hs[i]+16});
+  return new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error('No se pudo preparar la imagen.')),'image/png'))}
+/* png: la imagen ya lista para el portapapeles en computador. Devuelve false si la persona canceló, o la indicación de qué falta hacer. */
+async function sendWa({files=[],png=null,text,phone}){
+  if(canFiles(files)){try{navigator.clipboard?.writeText(text).catch(()=>{})}catch{}
+    try{await navigator.share(DEV==='ios'?{files}:{files,text});return true}catch(e){if(e?.name==='AbortError')return false}}
+  let m='';
+  if(files.length){try{await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);m='Imagen copiada: pégala en el chat con Ctrl+V y envía todo junto.'}
+    catch{for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()}m='No se pudo copiar la imagen y quedó descargada: adjúntala en el chat antes de enviar.'}}
+  window.open(waLink(phone,text),'_blank','noopener');if(m)toast(m);return m||true}
 const pendOf=cid=>D.active.filter(s=>s.cid===cid&&bal(s)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 /* productos de una venta, sumando los lotes del mismo producto y precio */
 function prodLines(s){const g=new Map();for(const i of s.items||[]){const k=i.pid+'|'+(+i.price||0),o=g.get(k)||{pid:i.pid,u:+i.price||0,q:0};o.q+=+i.qty||0;g.set(k,o)}return [...g.values()].map(o=>({...o,t:pname(D.P.get(o.pid)),v:o.q*o.u}))}
@@ -1062,14 +1079,10 @@ function stmtView(cid,fromSale){
     wire(f){const b=f.querySelector('#k-copy');if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(stmtText(cid));toast('Estado de cuenta copiado')}catch{toast('El navegador no permitió copiar')}};
       const im=f.querySelector('#k-img');if(!im)return;let file=null;const cap=f.querySelector('#k-cap'),sh=f.querySelector('#k-share'),db=f.querySelector('#k-dl');
       const slug=String(x?.name||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-      stmtImage(cid).then(bl=>{file=new File([bl],`estado-de-cuenta-${slug}-${today()}.png`,{type:'image/png'});im.src=URL.createObjectURL(bl);cap.textContent='Así se verá la imagen que recibe el cliente.';sh.disabled=db.disabled=false}).catch(e=>{cap.textContent='No se pudo crear la imagen. '+errMsg(e)});
+      stmtImage(cid).then(bl=>{file=new File([bl],`estado-de-cuenta-${slug}-${today()}.png`,{type:'image/png'});im.src=URL.createObjectURL(bl);cap.textContent=waHow(x?.name||'el cliente');sh.disabled=db.disabled=false}).catch(e=>{cap.textContent='No se pudo crear la imagen. '+errMsg(e)});
       const dl=()=>{const a=document.createElement('a');a.href=im.src;a.download=file.name;document.body.appendChild(a);a.click();a.remove()};
       db.onclick=()=>{dl();toast('Imagen descargada')};
-      sh.onclick=()=>{const t=`Estado de cuenta de ${x?.name||''} al ${fdate(today())}. Saldo pendiente: ${money(tb)}.`;
-        if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],text:t}).catch(()=>{});return}
-        let ok=false;try{if(window.ClipboardItem&&navigator.clipboard?.write){navigator.clipboard.write([new ClipboardItem({'image/png':file})]).then(()=>toast('Imagen copiada. En el chat de WhatsApp pégala con Ctrl+V.'),()=>{dl();toast('Descargué la imagen: adjúntala en el chat de WhatsApp.')});ok=true}}catch{}
-        if(!ok){dl();toast('Descargué la imagen: adjúntala en el chat de WhatsApp.')}
-        window.open(waLink(x?.phone,t),'_blank','noopener')}}
+      sh.onclick=()=>sendWa({files:[file],png:file,phone:x?.phone,text:[`Hola ${x?.name||''},`,'',`Le compartimos su estado de cuenta al ${fdate(today())}.`,'',`*Saldo pendiente: ${money(tb)}*`,'','Gracias por su confianza. Cualquier inquietud, con gusto le atendemos.'].join('\n')})}
   });
 }
 
@@ -1324,23 +1337,21 @@ function shipForm(id,then){
   openDlg({title:'Envío de '+s.no,sub:esc(nameC(s.cid))+(x?.phone?', '+esc(x.phone):''),
     body:`<div class="g2"><label class="f">Transportadora<input name="carrier" id="e-car" list="e-cars" value="${esc(e.carrier||ls.get('carrier',''))}" autocomplete="off"><datalist id="e-cars">${CARRIERS.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></label><label class="f">Número de guía<input name="guide" id="e-g" value="${esc(e.guide||'')}" autocomplete="off"></label></div>
     <label class="f">Fecha de envío<input type="date" name="edate" id="e-d" value="${esc(e.date||today())}"></label>
-    <label class="f">Foto de la guía<small>Tómala o elígela de la galería. Va en el mensaje; la app no la guarda.</small><input type="file" name="photo" id="e-ph" accept="image/*" multiple></label>
+    <label class="f">Foto de la guía<small>Tómala o elígela de la galería. Va en el mismo mensaje; la app no la guarda.</small><input type="file" name="photo" id="e-ph" accept="image/*" multiple></label>
     <label class="f">Mensaje para el cliente<small>Se arma solo; puedes cambiarlo</small><textarea name="msg" id="e-msg" rows="20"></textarea></label>
     <p class="m sm" id="e-hint"></p>`,
     foot:`${cancelBtn(then?'Ahora no':'Cancelar')}<button type="submit" class="b o w">Guardar sin avisar</button><button type="button" class="b w" id="e-wa">Guardar y enviar por WhatsApp</button>`,
     wire(f){if(then)f.querySelectorAll('[data-close],[data-close2]').forEach(b=>b.onclick=()=>{dlg.close();then()});const car=f.querySelector('#e-car'),g=f.querySelector('#e-g'),m=f.querySelector('#e-msg'),ph=f.querySelector('#e-ph'),hint=f.querySelector('#e-hint');
       const ed=f.querySelector('#e-d');let own=false;m.value=msg(car.value.trim(),g.value.trim(),0,ed.value);m.addEventListener('input',e=>{if(e.isTrusted)own=true});
       const up=()=>{if(!own)m.value=msg(car.value.trim(),g.value.trim(),ph.files.length,ed.value)};ed.addEventListener('change',up);car.addEventListener('input',up);car.addEventListener('change',up);g.addEventListener('input',up);
-      const canFiles=fs=>fs.length&&navigator.canShare&&navigator.canShare({files:fs});
-      const setHint=()=>{const fs=[...ph.files];hint.textContent=canFiles(fs)?`Se abre el menú para compartir: elige WhatsApp y el chat de ${x?.name||'el cliente'}. El mensaje también queda copiado, por si WhatsApp no lo pega.`:fs.length?'Este navegador no puede pasarle fotos a WhatsApp: se abre el chat con el mensaje y adjuntas la foto allí.':x?.phone?`Se abre el chat de ${x.name} con el mensaje listo.`:'El cliente no tiene celular guardado: WhatsApp te pedirá elegir el chat.'};
-      ph.addEventListener('change',()=>{setHint();up()});setHint();
-      f.querySelector('#e-wa').onclick=()=>{$('#ferr').textContent='';const v={carrier:car.value.trim(),guide:g.value.trim(),date:f.querySelector('#e-d').value||today()},t=m.value.trim();
+      let png=null,prep=0;
+      const setHint=()=>{const fs=[...ph.files];hint.textContent=fs.length?waHow(x?.name||'el cliente'):x?.phone?`Se abre el chat de ${x.name} con el mensaje listo.`:'El cliente no tiene celular guardado: WhatsApp te pedirá elegir el chat.'};
+      const wb=f.querySelector('#e-wa');
+      ph.addEventListener('change',()=>{setHint();up();png=null;const k=++prep;if(DEV!=='pc'||!ph.files.length){wb.disabled=false;return}wb.disabled=true;onePng([...ph.files]).then(b=>{if(k===prep)png=b},()=>{}).finally(()=>{if(k===prep)wb.disabled=false})});setHint();
+      wb.onclick=()=>{$('#ferr').textContent='';const v={carrier:car.value.trim(),guide:g.value.trim(),date:f.querySelector('#e-d').value||today()},t=m.value.trim();
         if(!v.carrier||!v.guide){fail('Escribe la transportadora y el número de guía.');return}
-        try{navigator.clipboard?.writeText(t).catch(()=>{})}catch{}
-        const fs=[...ph.files];let p;
-        if(canFiles(fs))p=navigator.share({files:fs,text:t}).then(()=>true,err=>err?.name!=='AbortError');
-        else{window.open(waLink(x?.phone,t),'_blank','noopener');p=Promise.resolve(true)}
-        p.then(async ok=>{if(!ok){toast('No se envió. Puedes intentarlo otra vez.');return}try{await save(v,true);dlg.close();toast('Envío guardado. Revisa que el mensaje haya salido en WhatsApp.');then&&then()}catch(err){fail(errMsg(err))}})}},
+        const p=sendWa({files:[...ph.files],png,text:t,phone:x?.phone});
+        p.then(async ok=>{if(!ok){toast('No se envió. Puedes intentarlo otra vez.');return}try{await save(v,true);dlg.close();toast(typeof ok==='string'?'Envío guardado. '+ok:'Envío guardado. Revisa que el mensaje haya salido en WhatsApp.');then&&then()}catch(err){fail(errMsg(err))}})}},
     async submit(fd){const v={carrier:String(fd.get('carrier')||'').trim(),guide:String(fd.get('guide')||'').trim(),date:fd.get('edate')||today()};
       if(!v.carrier||!v.guide)return fail('Escribe la transportadora y el número de guía.');await save(v,false);toast('Envío guardado');if(then){dlg.close();then()}}
   });
