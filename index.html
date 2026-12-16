@@ -262,6 +262,7 @@ section.p h3{font-size:15px;font-weight:800;margin:20px 0 2px}
 .lg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute);margin-bottom:6px}
 .lg span{display:inline-flex;align-items:center;gap:6px}
 .lg i{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.xad{gap:12px}.xad .ith .f{flex:1;min-width:0}.xad .ith .rm{align-self:end}
 .gcard{display:grid;gap:1px;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;font-size:15px}
 .gcard small{font-size:13px;color:var(--mute);font-weight:700}
 .gcard span:empty{display:none}
@@ -452,6 +453,12 @@ const deptOpts=v=>`<option value="">Elige el departamento</option>${DEPTS.map(d=
 const docTxt=o=>o&&o.doc?(o.docType||'CC')+' '+o.doc:'';
 const addrTxt=o=>[o?.addr,o?.addr2].map(x=>String(x||'').trim()).filter(Boolean).join(', ');
 const placeTxt=o=>[o?.city,o?.dept].map(x=>String(x||'').trim()).filter(Boolean).join(', ');
+/* direcciones: la principal vive en la ficha (id '') y las demás en x.addrs; la venta guarda cuál usa en s.to */
+const addrsOf=x=>!x?[]:[{id:'',label:'Principal',dept:x.dept,city:x.city,addr:x.addr,addr2:x.addr2},...(x.addrs||[]).map((a,i)=>({...a,label:a.label||'Dirección '+(i+2)}))];
+const dest=(x,aid)=>{const a=aid&&(x?.addrs||[]).find(z=>z.id===aid);return a?{...x,dept:a.dept||'',city:a.city||'',addr:a.addr||'',addr2:a.addr2||''}:x};
+const fullAddr=o=>[addrTxt(o),placeTxt(o)].filter(Boolean).join(', ');
+const toOpts=(x,sel)=>addrsOf(x).map(a=>opt(a.id,a.label+': '+(fullAddr(a)||'sin dirección'),a.id===(sel||''))).join('');
+const toName=(x,aid)=>{const L=addrsOf(x),a=L.find(z=>z.id===(aid||''))||L[0];return L.length>1?a.label+': '+(fullAddr(a)||'sin dirección'):''};
 const DEF={business:'',sender:{name:'',docType:'CC',doc:'',phone:'',addr:'',city:'',dept:''},lists:[{id:'general',name:'General'},{id:'mayorista',name:'Mayorista'},{id:'especial',name:'Especial'}],cats:['Despachos','Neveras y geles refrigerantes','Mensajería','Publicidad','Comisiones','Arriendo','Nómina','Servicios','Otros'],alertDays:90};
 const cfg=()=>{const c={...DEF,...(S.cfg||{})};if(!Array.isArray(c.lists)||!c.lists.length)c.lists=DEF.lists;if(!Array.isArray(c.cats)||!c.cats.length)c.cats=DEF.cats;return c};
 const METHODS=['Transferencia','Efectivo','Nequi','Daviplata','Tarjeta','Consignación'];
@@ -607,7 +614,7 @@ function bAlistar(){
   const done=D.sales.filter(s=>isPickable(s)&&s.picked).sort((a,b)=>String(b.picked.date).localeCompare(String(a.picked.date))).slice(0,20);
   const tl=new Map();for(const s of pend)for(const i of s.items){const k=LK(i.pid,i.lot||'');const o=tl.get(k)||{pid:i.pid,lot:i.lot||'',q:0};o.q+=+i.qty||0;tl.set(k,o)}
   const tls=[...tl.values()].sort((a,b)=>pname(D.P.get(a.pid)).localeCompare(pname(D.P.get(b.pid)),'es')||String(lotI(a.pid,a.lot)?.exp||'9').localeCompare(String(lotI(b.pid,b.lot)?.exp||'9')));
-  const where=s=>{const x=D.C.get(s.cid);if(normTxt(x?.city)===LOCAL_CITY)return 'Entrega personal en Tuluá';return s.env?`Envío por ${s.env.carrier}, guía ${s.env.guide}`:'Envío'+(x?.city?' a '+x.city:'')};
+  const where=s=>{const x=dest(D.C.get(s.cid),s.to);if(normTxt(x?.city)===LOCAL_CITY)return 'Entrega personal en Tuluá';return s.env?`Envío por ${s.env.carrier}, guía ${s.env.guide}`:'Envío'+(x?.city?' a '+x.city:'')};
   const card=s=>`<section class="p pk"><header><h2>${esc(s.no)}, ${esc(nameC(s.cid))}</h2><span class="m sm">${fdate(s.date)}</span></header><p class="m sm">${esc(where(s))}</p>
     <div class="pkl">${s.items.map((i,k)=>{const key=s.id+':'+k;return `<label class="ckl"><input type="checkbox" data-pk="${esc(key)}"${PICK.has(key)?' checked':''}><span><b>${num(i.qty)} × ${esc(pname(D.P.get(i.pid)))}</b><br><span class="m">Lote ${esc(i.lot||'sin número')}, ${esc(expT(i.pid,i.lot))}</span></span></label>`}).join('')}</div>
     <div class="acts"><button type="button" class="b w" data-act="pick" data-id="${esc(s.id)}">Marcar como alistado</button><button type="button" class="b o" data-act="sale" data-id="${esc(s.id)}">Ver venta</button></div></section>`;
@@ -780,7 +787,7 @@ function hClientes(){return `<div class="tr" style="margin-bottom:14px"><input t
 function bClientes(){
   if(!S.clients.length)return '<p class="empty">Aún no hay clientes. Crea el primero con su lista de precios y plazo de pago.</p><button type="button" class="b w" data-act="newCli">Nuevo cliente</button>';
   const q=F.q.trim().toLowerCase();
-  let cs=S.clients.slice().sort(byName);if(q)cs=cs.filter(x=>[x.name,x.city,x.dept,x.doc,x.kind,x.phone].join(' ').toLowerCase().includes(q));
+  let cs=S.clients.slice().sort(byName);if(q)cs=cs.filter(x=>[x.name,x.city,x.dept,x.doc,x.kind,x.phone,...(x.addrs||[]).map(a=>a.city)].join(' ').toLowerCase().includes(q));
   const st=new Map();for(const s of D.active){const o=st.get(s.cid)||{b:0,last:'',od:0};o.b+=bal(s);o.od=Math.max(o.od,overdue(s));if(s.date>o.last)o.last=s.date;st.set(s.cid,o)}
   return cs.length?`<div class="rows">${cs.map(x=>{const o=st.get(x.id)||{b:0,last:'',od:0};return row(esc(x.name),o.b>0?`<span class="${o.od?'neg':''}">${money(o.b)}</span>`:'<span class="m">Al día</span>',esc([x.kind,x.city].filter(Boolean).join(', ')),o.last?`<span class="m">Última compra ${fdate(o.last)}</span>`:'<span class="m">Sin compras</span>',`data-act="cli" data-id="${esc(x.id)}"`)}).join('')}</div>`:'<p class="empty">Ningún cliente coincide con la búsqueda.</p>';
 }
@@ -931,6 +938,8 @@ function cliForm(id,back,after){
     <div class="g2"><label class="f">Departamento<select name="dept" id="c-dept">${deptOpts(x?.dept||'')}</select></label><label class="f">Ciudad o municipio<input name="city" id="c-city" value="${esc(x?.city||'')}"></label></div>
     <label class="f">Dirección<input name="addr" id="c-addr" value="${esc(x?.addr||'')}" placeholder="Calle 10 # 43A-30, consultorio 502"></label>
     <label class="f">Barrio o indicaciones<small>Opcional, sale en la guía debajo de la dirección</small><input name="addr2" id="c-addr2" value="${esc(x?.addr2||'')}" placeholder="El Poblado, edificio Torre Médica"></label>
+    <div id="c-more" class="items"></div>
+    <button type="button" class="b o" id="c-addad" style="justify-self:start">+ Agregar otra dirección</button>
     <h3>Condiciones de venta</h3>
     <div class="g2"><label class="f">Lista de precios<select name="list" id="c-list">${c.lists.map(l=>opt(l.id,l.name,l.id===(x?.list||'general'))).join('')}</select></label><label class="f">Plazo de pago<select name="plazo" id="c-plazo">${PLAZOS.map(d=>opt(d,d?d+' días':'De contado',pz===d)).join('')}${PLAZOS.includes(pz)?'':opt(pz,pz+' días',true)}</select></label></div>
     <details class="more"><summary>Más datos</summary><div>
@@ -939,9 +948,18 @@ function cliForm(id,back,after){
     <label class="f">Notas<textarea name="note" id="c-note" rows="2" placeholder="Médico a cargo, horario de recepción">${esc(x?.note||'')}</textarea></label></div></details>`,
     foot:`${x&&!has?'<button type="button" class="b d sp w" id="c-del">Eliminar cliente</button>':x?'<span class="m sm sp" style="max-width:220px">Tiene ventas registradas: no se puede eliminar.</span>':''}${cancelBtn()}<button type="submit" class="b w">${x?'Guardar':'Crear cliente'}</button>`,
     wire(f){arm(f.querySelector('#c-del'),async()=>{const copy=clean(x);await del('clients',id);dlg.close();toast('Cliente eliminado',()=>put('clients',id,copy))});
+      const mb=f.querySelector('#c-more'),addA=(a,foc)=>{const r=document.createElement('div');r.className='it xad';r.dataset.id=a?.id||uid();
+        r.innerHTML=`<div class="ith"><label class="f">Nombre de esta dirección<input data-k="label" autocomplete="off" value="${esc(a?.label||'')}" placeholder="Consultorio, casa, otra sede"></label><button type="button" class="rm" aria-label="Quitar esta dirección">×</button></div>
+        <div class="g2"><label class="f">Departamento<select data-k="dept">${deptOpts(a?.dept||'')}</select></label><label class="f">Ciudad o municipio<input data-k="city" autocomplete="off" value="${esc(a?.city||'')}"></label></div>
+        <label class="f">Dirección<input data-k="addr" autocomplete="off" value="${esc(a?.addr||'')}"></label>
+        <label class="f">Barrio o indicaciones<input data-k="addr2" autocomplete="off" value="${esc(a?.addr2||'')}"></label>`;
+        r.querySelector('.rm').onclick=()=>{r.remove();frm.dataset.dirty='1'};mb.appendChild(r);if(foc)r.querySelector('input').focus()};
+      (x?.addrs||[]).forEach(a=>addA(a));f.querySelector('#c-addad').onclick=()=>addA(null,true);
       if(back)f.querySelectorAll('[data-close],[data-close2]').forEach(b=>b.onclick=()=>{dlg.close();setTimeout(()=>saleForm({...back,cid:''}),60)})},
     async submit(fd){const name=String(fd.get('name')||'').trim();if(!name)return fail('Escribe el nombre o la razón social del cliente.');
       const doc={...(x?clean(x):{createdAt:Date.now(),by:me}),name};for(const k of['kind','docType','doc','city','dept','addr','addr2','phone','email','list','note'])doc[k]=String(fd.get(k)||'').trim();doc.plazo=Math.max(0,Math.round(N(fd.get('plazo'))));
+      const more=[];for(const r of frm.querySelectorAll('.xad')){const a={id:r.dataset.id};r.querySelectorAll('[data-k]').forEach(e=>a[e.dataset.k]=e.value.trim());if(!a.label&&!a.city&&!a.addr&&!a.addr2)continue;if(!a.addr)return fail('Escribe la dirección de '+(a.label?'“'+a.label+'”':'la sede que agregaste')+' o quítala con la ×.');more.push(a)}
+      if(more.length)doc.addrs=more;else delete doc.addrs;
       const nid=id||uid();await put('clients',nid,doc);toast(x?'Cliente actualizado':'Cliente creado');if(back)setTimeout(()=>saleForm({...back,cid:nid}),60);else if(after)setTimeout(after,60)}
   });
 }
@@ -1062,7 +1080,7 @@ function cliView(id){
   openDlg({title:x.name,sub:esc([x.kind,placeTxt(x)].filter(Boolean).join(', ')),
     body:`<div class="kpis" style="margin:0"><div><span>Comprado</span><b>${money(sum(act.filter(s=>!isSaldo(s)),tot))}</b></div><div><span>Viales</span><b>${num(sum(act,units))}</b></div><div><span>Saldo</span><b class="${b>0?'neg':''}">${money(b)}</b></div></div>
     <dl class="meta"><div><dt>Documento</dt><dd>${esc(docTxt(x)||'—')}</dd></div><div><dt>Teléfono</dt><dd>${esc(x.phone||'—')}</dd></div><div><dt>Lista de precios</dt><dd>${esc(lname(x.list||'general'))}</dd></div><div><dt>Plazo</dt><dd>${x.plazo?num(x.plazo)+' días':'De contado'}</dd></div></dl>
-    <dl class="meta"><div><dt>Dirección de envío</dt><dd>${esc([addrTxt(x),placeTxt(x)].filter(Boolean).join(', ')||'Sin dirección')}</dd></div></dl>
+    <dl class="meta">${addrsOf(x).map((a,i,L)=>`<div><dt>${L.length>1?'Envío, '+esc(a.label):'Dirección de envío'}</dt><dd>${esc(fullAddr(a)||'Sin dirección')}</dd></div>`).join('')}</dl>
     ${x.note?`<p>${esc(x.note)}</p>`:''}
     <div class="acts">${b>0?`<button type="button" class="b o" data-act="stmt" data-id="${esc(id)}">Estado de cuenta</button>`:''}<button type="button" class="b o w" data-act="guide" data-cid="${esc(id)}">Imprimir guía</button><button type="button" class="b o w" data-act="hold" data-cid="${esc(id)}">Separar mercancía</button><button type="button" class="b o w" data-act="saldo" data-cid="${esc(id)}">Saldo anterior</button><button type="button" class="b o w" id="c-ed">Editar datos</button></div>
     ${hs.length?`<h3>Mercancía separada</h3><div class="rows">${hs.map(s=>row(esc(s.no)+', '+fdate(s.date),num(units(s))+' viales',esc(itemsTxt(s)),holdSt(s),`data-act="sale" data-id="${esc(s.id)}"`)).join('')}</div>`:''}
@@ -1085,6 +1103,7 @@ function saleForm(pre={}){
   openDlg({title:hm?'Separar mercancía':H?'Convertir en venta':'Nueva venta',
     sub:hm?'Número '+esc(nextNo('S'))+'. Los viales quedan apartados para este cliente.':H?`Separado ${esc(H.no)}, se registra como venta ${esc(nextNo())}`:'Número '+esc(nextNo()),
     body:`<label class="f">Cliente<select name="cid" id="s-cid"><option value="">Elige un cliente</option>${cs.map(x=>opt(x.id,x.name,x.id===cid0)).join('')}${H?'':'<option value="__new">+ Crear cliente nuevo</option>'}</select></label>
+    <label class="f" id="s-tow" style="display:none">Enviar a<select name="to" id="s-to"></select></label>
     <div id="s-items" class="items"></div>
     <button type="button" class="b o" id="s-add" style="justify-self:start">+ Agregar otro producto</button>
     <div class="sum" id="s-sum"></div>
@@ -1128,7 +1147,8 @@ function saleForm(pre={}){
       f.querySelectorAll('input[name=pay]').forEach(i=>i.onchange=()=>setPay(i.value));
       const setDue=()=>{const du=q('#s-due');if(!du)return;const x=D.C.get(sc.value);du.value=addDays(q('#s-date').value||today(),+(x?.plazo)||0)};
       const snap=()=>({items:[...box.querySelectorAll('.it')].map(r=>({pid:r.querySelector('.ip').value,qty:Math.round(N(r.querySelector('.iq').value))||1,price:M(r.querySelector('.ipr').value),lot:r.querySelector('.il').value})),fields:Object.fromEntries([...f.querySelectorAll('[name]')].filter(e=>e.name!=='cid'&&(e.type!=='radio'||e.checked)).map(e=>[e.name,e.value]))});
-      const setCli=keep=>{if(sc.value==='__new'){const dr=snap();dlg.close();cliForm(null,{...pre,draft:dr});return}const x=D.C.get(sc.value);if(x){if(!keep){sl.value=c.lists.some(l=>l.id===x.list)?x.list:'general';sl.onchange()}setDue();setPay((+x.plazo||0)>0?'none':'all')}};
+      const fillTo=sel=>{const x=D.C.get(sc.value);q('#s-to').innerHTML=x?toOpts(x,sel):'';q('#s-tow').style.display=x?.addrs?.length?'':'none'};
+      const setCli=keep=>{if(sc.value==='__new'){const dr=snap();dlg.close();cliForm(null,{...pre,draft:dr});return}fillTo(H&&keep?H.to:'');const x=D.C.get(sc.value);if(x){if(!keep){sl.value=c.lists.some(l=>l.id===x.list)?x.list:'general';sl.onchange()}setDue();setPay((+x.plazo||0)>0?'none':'all')}};
       sc.onchange=()=>setCli(false);if(!hm)q('#s-date').onchange=setDue;
       q('#s-disc')?.addEventListener('input',recalc);q('#s-ship')?.addEventListener('input',recalc);q('#s-cost')?.addEventListener('input',recalc);q('#s-cpay')?.addEventListener('change',recalc);
       if(H){for(const i of H.items||[])add(i.pid,i.qty,i.price,i.lot);setCli(true)}
@@ -1148,7 +1168,7 @@ function saleForm(pre={}){
       const mg=new Map();for(const i of items){const k=JSON.stringify([i.pid,i.lot,i.price]);const o=mg.get(k);if(o)o.qty+=i.qty;else mg.set(k,{...i})}
       const its=[...mg.values()];
       if(hm){const no=nextNo('S'),until=fd.get('until')||'';
-        await put('sales',uid(),{no,date:fd.get('date')||today(),until,cid,list:fd.get('list'),items:its,disc:0,ship:0,pays:[],status:'separado',note:String(fd.get('note')||'').trim(),total:sum(its,i=>i.qty*i.price),createdAt:Date.now(),by:me});
+        await put('sales',uid(),{no,date:fd.get('date')||today(),until,cid,list:fd.get('list'),items:its,disc:0,ship:0,pays:[],status:'separado',to:fd.get('to')||'',note:String(fd.get('note')||'').trim(),total:sum(its,i=>i.qty*i.price),createdAt:Date.now(),by:me});
         toast(`Mercancía separada para ${nameC(cid)} (${no})`);return}
       const date=fd.get('date')||today(),disc=M(fd.get('disc')),ship=M(fd.get('ship')),cost=M(fd.get('cost')),st_=sum(its,i=>i.qty*i.price);
       if(disc>st_)return fail('El descuento no puede ser mayor que el valor de los productos.');
@@ -1156,7 +1176,7 @@ function saleForm(pre={}){
       if(pv==='part'&&pd_<=0)return fail('Escribe cuánto abonó el cliente.');
       if(pd_>total)return fail('El pago recibido no puede superar el total de la venta.');
       const id=H?H.id:uid(),no=nextNo();
-      const s={no,date,cid,list:fd.get('list'),due:fd.get('due')||date,items:its,disc,ship,pays:pd_>0?[{date,amount:pd_,method:fd.get('method'),by:me}]:[],status:'activa',note:String(fd.get('note')||'').trim(),createdAt:Date.now(),by:me};
+      const s={no,date,cid,list:fd.get('list'),due:fd.get('due')||date,items:its,disc,ship,pays:pd_>0?[{date,amount:pd_,method:fd.get('method'),by:me}]:[],status:'activa',to:fd.get('to')||'',note:String(fd.get('note')||'').trim(),createdAt:Date.now(),by:me};
       if(H){s.heldNo=H.no;s.heldOn=H.date}
       s.total=tot(s);
       await put('sales',id,s);
@@ -1173,6 +1193,7 @@ function holdView(id){
     body:`<div>${holdSt(s)}</div>
     <div>${(s.items||[]).map(i=>`<div class="hb"><span class="hl">${num(i.qty)}× ${esc(pname(D.P.get(i.pid)))}</span><span class="hv">${money(i.qty*i.price)}</span><span class="hs">Lote ${esc(i.lot)}, ${money(i.price)} por vial</span></div>`).join('')}</div>
     <div class="sum"><div><span>Viales apartados</span><span>${num(units(s))}</span></div><div class="t"><span>Valor de lo separado</span><span>${money(sub(s))}</span></div></div>
+    ${toName(D.C.get(s.cid),s.to)?`<p>Enviar a ${esc(toName(D.C.get(s.cid),s.to))}</p>`:''}
     ${s.note?`<h3>Nota</h3><p>${esc(s.note)}</p>`:''}
     <p class="m sm">Mientras esté separado, estos viales no se pueden vender a otro cliente y todavía no cuentan como venta ni como cartera. Cuando el cliente confirme, conviértelo en venta; si no los va a llevar, libéralos.</p>`,
     foot:`<button type="button" class="b d sp w" id="h-del">Liberar</button>${cancelBtn('Cerrar')}<button type="button" class="b w" id="h-sale">Convertir en venta</button>`,
@@ -1199,25 +1220,27 @@ function printGuide(o){
 }
 addEventListener('afterprint',()=>setTimeout(()=>document.body.classList.remove('printing'),500));
 
-function guideForm(sid,cid){
+function guideForm(sid,cid,aid){
   const s=sid?S.sales.find(x=>x.id===sid):null;cid=cid||s?.cid;const x=S.clients.find(c=>c.id===cid);
   if(!x){toast('El cliente de esta venta ya no existe');return}
-  const c=cfg(),snd={...DEF.sender,...(c.sender||{})};
+  const c=cfg(),snd={...DEF.sender,...(c.sender||{})};aid=aid??s?.to??'';if(!(x.addrs||[]).some(a=>a.id===aid))aid='';
   const lst=a=>a.length>1?a.slice(0,-1).join(', ')+' y '+a[a.length-1]:a[0];
-  const miss=[['doc','documento'],['phone','teléfono'],['addr','dirección'],['city','ciudad'],['dept','departamento']].filter(([k])=>!String(x[k]||'').trim()).map(z=>z[1]);
+  const toBox=()=>{const t=dest(x,aid),miss=[['doc','documento'],['phone','teléfono'],['addr','dirección'],['city','ciudad'],['dept','departamento']].filter(([k])=>!String(t[k]||'').trim()).map(z=>z[1]);
+    return `<div class="gcard"><small>Destinatario</small><b>${esc(t.name)}</b><span>${esc(docTxt(t))}</span><span>${esc(addrTxt(t))}</span><span>${esc(placeTxt(t))}</span><span>${esc(t.phone?'Tel. '+t.phone:'')}</span></div>
+    ${miss.length?`<div class="warnbox"><span>Falta ${esc(lst(miss))} del cliente. Complétalo ahora o imprime así y escríbelo a mano en la línea.</span><button type="button" class="b o w" id="g-cli">Completar datos del cliente</button></div>`:''}`};
   const smiss=[['name','nombre'],['doc','documento'],['phone','teléfono']].filter(([k])=>!String(snd[k]||'').trim()).map(z=>z[1]);
   openDlg({title:'Guía de envío',sub:(s?'Venta '+esc(s.no)+', ':'')+'hoja tamaño carta',
-    body:`<div class="gcard"><small>Destinatario</small><b>${esc(x.name)}</b><span>${esc(docTxt(x))}</span><span>${esc(addrTxt(x))}</span><span>${esc(placeTxt(x))}</span><span>${esc(x.phone?'Tel. '+x.phone:'')}</span></div>
-    ${miss.length?`<div class="warnbox"><span>Falta ${esc(lst(miss))} del cliente. Complétalo ahora o imprime así y escríbelo a mano en la línea.</span><button type="button" class="b o w" id="g-cli">Completar datos del cliente</button></div>`:''}
+    body:`${x.addrs?.length?`<label class="f">Enviar a<select name="to" id="g-to">${toOpts(x,aid)}</select></label>`:''}<div id="g-tob" style="display:grid;gap:14px">${toBox()}</div>
     <div class="gcard"><small>Remitente</small><b>${esc(snd.name||'Sin nombre')}</b><span>${esc(docTxt(snd))}</span><span>${esc(snd.phone?'Tel. '+snd.phone:'')}</span><span>${esc([addrTxt(snd),placeTxt(snd)].filter(Boolean).join(', '))}</span></div>
     ${smiss.length?`<div class="warnbox"><span>Falta ${esc(lst(smiss))} del remitente.</span><button type="button" class="b o w" data-act="cfg">Completar en Ajustes</button></div>`:''}
     <div class="g2"><label class="f">Cajas<small>Una guía por caja, dos por hoja</small><input type="number" name="boxes" id="g-box" min="1" max="20" step="1" inputmode="numeric" value="1"></label><label class="f">Contenido<small>Opcional</small><input name="cont" id="g-cont" placeholder="Insumos médicos"></label></div>
     <fieldset class="f"><legend>Avisos en la guía</legend><div class="ck"><label><input type="checkbox" name="cold" checked>Refrigerar de 2 °C a 8 °C</label><label><input type="checkbox" name="frag" checked>Frágil</label><label><input type="checkbox" name="up" checked>Este lado arriba</label></div></fieldset>
     <label class="f">Observaciones<small>Opcional</small><textarea name="obs" id="g-obs" rows="2" placeholder="Entregar en recepción, de 8 a. m. a 5 p. m."></textarea></label>`,
     foot:`${cancelBtn()}<button type="submit" class="b">Imprimir guía</button>`,
-    wire(f){const b=f.querySelector('#g-cli');if(b)b.onclick=()=>cliForm(cid,null,()=>guideForm(sid,cid))},
+    wire(f){const tb=f.querySelector('#g-tob'),bind=()=>{const b=f.querySelector('#g-cli');if(b)b.onclick=()=>cliForm(cid,null,()=>guideForm(sid,cid,aid))},sel=f.querySelector('#g-to');bind();if(sel)sel.onchange=()=>{aid=sel.value;tb.innerHTML=toBox();bind()}},
     async submit(fd){const n=Math.min(20,Math.max(1,Math.round(N(fd.get('boxes')))||1));
-      printGuide({s,x,snd,n,cont:String(fd.get('cont')||'').trim(),obs:String(fd.get('obs')||'').trim(),cold:!!fd.get('cold'),frag:!!fd.get('frag'),up:!!fd.get('up')})}
+      if(s&&(s.to||'')!==aid){const cur=S.sales.find(y=>y.id===sid);if(cur)try{await put('sales',sid,{...cur,to:aid})}catch{toast('La guía sale con esa dirección, pero no se pudo guardar en la venta.')}}
+      printGuide({s,x:dest(x,aid),snd,n,cont:String(fd.get('cont')||'').trim(),obs:String(fd.get('obs')||'').trim(),cold:!!fd.get('cold'),frag:!!fd.get('frag'),up:!!fd.get('up')})}
   });
 }
 
@@ -1270,7 +1293,7 @@ function reimbForm(){
 const normTxt=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 const LOCAL_CITY='tulua';
 /* Después de registrar una venta: aviso de envío (salvo entregas en Tuluá) y luego estado de cuenta si quedó a crédito */
-function afterSale(id){const s=S.sales.find(x=>x.id===id);if(!s)return;const x=S.clients.find(c=>c.id===s.cid);
+function afterSale(id){const s=S.sales.find(x=>x.id===id);if(!s)return;const x=dest(S.clients.find(c=>c.id===s.cid),s.to);
   const toStmt=()=>{const cur=S.sales.find(y=>y.id===id);if(cur&&bal(cur)>0)setTimeout(()=>stmtView(cur.cid,true),80)};
   if(normTxt(x?.city)===LOCAL_CITY)toStmt();else setTimeout(()=>shipForm(id,toStmt),80)}
 const CARRIERS=['Servientrega','Interrapidísimo','Coordinadora','Envía','TCC','Deprisa','Domina','4-72','Mensajero propio'];
@@ -1330,7 +1353,7 @@ function saleView(id){
   openDlg({title:(SA?'Saldo anterior ':'Venta ')+s.no,sub:esc(nameC(s.cid))+', '+fdate(s.date),
     body:`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">${stp(s)}<div class="acts">${SA?'':`<button type="button" class="b o w" data-act="guide" data-id="${esc(s.id)}">Imprimir guía</button>`}<button type="button" class="b o" id="v-copy">Copiar resumen</button></div></div>
     <div>${SA?`<div class="hb"><span class="hl">Saldo anterior${s.note?', '+esc(s.note):''}</span><span class="hv">${money(sub(s))}</span><span class="hs">Deuda que viene de antes de usar la app</span></div>`:(s.items||[]).map(i=>`<div class="hb"><span class="hl">${num(i.qty)}× ${esc(pname(D.P.get(i.pid)))}</span><span class="hv">${money(i.qty*i.price)}</span><span class="hs">${s.nostock?'Venta anterior al inventario de la app':'Lote '+esc(i.lot)}, ${money(i.price)} por vial</span></div>`).join('')}</div>
-    ${SA?'':`<h3>Envío</h3>${s.env?`<dl class="meta"><div><dt>Transportadora</dt><dd>${esc(s.env.carrier)}</dd></div><div><dt>Guía</dt><dd>${esc(s.env.guide)}</dd></div><div><dt>Despachado</dt><dd>${fdate(s.env.date)}</dd></div><div><dt>Aviso al cliente</dt><dd>${s.env.sent?'Enviado el '+fdate(s.env.sent):'Sin enviar'}</dd></div></dl>`:''}<div class="acts"><button type="button" class="b o w" data-act="ship" data-id="${esc(s.id)}">${s.env?'Editar envío o reenviar aviso':'Registrar envío y avisar por WhatsApp'}</button></div>`}
+    ${SA?'':`<h3>Envío</h3>${toName(D.C.get(s.cid),s.to)?`<p>Enviar a ${esc(toName(D.C.get(s.cid),s.to))}</p>`:''}${s.env?`<dl class="meta"><div><dt>Transportadora</dt><dd>${esc(s.env.carrier)}</dd></div><div><dt>Guía</dt><dd>${esc(s.env.guide)}</dd></div><div><dt>Despachado</dt><dd>${fdate(s.env.date)}</dd></div><div><dt>Aviso al cliente</dt><dd>${s.env.sent?'Enviado el '+fdate(s.env.sent):'Sin enviar'}</dd></div></dl>`:''}<div class="acts"><button type="button" class="b o w" data-act="ship" data-id="${esc(s.id)}">${s.env?'Editar envío o reenviar aviso':'Registrar envío y avisar por WhatsApp'}</button></div>`}
     <div class="sum">${s.disc||s.ship?`<div><span>Productos</span><span>${money(sub(s))}</span></div>`:''}${s.disc?`<div><span>Descuento</span><span>−${money(s.disc)}</span></div>`:''}${s.ship?`<div><span>Flete</span><span>${money(s.ship)}</span></div>`:''}<div class="t"><span>Total</span><span>${money(tot(s))}</span></div><div><span>Abonado</span><span>${money(paid(s))}</span></div><div><b>Saldo</b><b class="${b>0?'neg':''}">${money(b)}</b></div></div>
     <dl class="meta"><div><dt>Fecha límite de pago</dt><dd>${fdate(s.due)||'—'}</dd></div><div><dt>Lista</dt><dd>${esc(lname(s.list||'general'))}</dd></div><div><dt>Registró</dt><dd>${esc(by||'Equipo')}</dd></div>${s.heldNo?`<div><dt>Venía del separado</dt><dd>${esc(s.heldNo)}, ${fdate(s.heldOn)}</dd></div>`:''}</dl>
     <h3>Pagos</h3>${(s.pays||[]).length?`<div>${s.pays.map((p,i)=>`<div class="hb"><span class="hl">${fdate(p.date)}, ${esc(p.method||'')}</span><span class="hv">${money(p.amount)}<button type="button" class="lk w" data-act="payEdit" data-id="${esc(s.id)}" data-i="${i}" style="margin-left:12px">Editar</button></span></div>`).join('')}</div>`:'<p class="m">Sin pagos registrados.</p>'}
