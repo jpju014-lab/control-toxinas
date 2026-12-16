@@ -459,9 +459,10 @@ const dest=(x,aid)=>{const a=aid&&(x?.addrs||[]).find(z=>z.id===aid);return a?{.
 const fullAddr=o=>[addrTxt(o),placeTxt(o)].filter(Boolean).join(', ');
 const toOpts=(x,sel)=>addrsOf(x).map(a=>opt(a.id,a.label+': '+(fullAddr(a)||'sin dirección'),a.id===(sel||''))).join('');
 const toName=(x,aid)=>{const L=addrsOf(x),a=L.find(z=>z.id===(aid||''))||L[0];return L.length>1?a.label+': '+(fullAddr(a)||'sin dirección'):''};
-const DEF={business:'',sender:{name:'',docType:'CC',doc:'',phone:'',addr:'',city:'',dept:''},lists:[{id:'general',name:'General'},{id:'mayorista',name:'Mayorista'},{id:'especial',name:'Especial'}],cats:['Despachos','Neveras y geles refrigerantes','Mensajería','Publicidad','Comisiones','Arriendo','Nómina','Servicios','Otros'],alertDays:90};
-const cfg=()=>{const c={...DEF,...(S.cfg||{})};if(!Array.isArray(c.lists)||!c.lists.length)c.lists=DEF.lists;if(!Array.isArray(c.cats)||!c.cats.length)c.cats=DEF.cats;return c};
-const METHODS=['Transferencia','Efectivo','Nequi','Daviplata','Tarjeta','Consignación'];
+const DEF={business:'',sender:{name:'',docType:'CC',doc:'',phone:'',addr:'',city:'',dept:''},lists:[{id:'general',name:'General'},{id:'mayorista',name:'Mayorista'},{id:'especial',name:'Especial'}],cats:['Despachos','Neveras y geles refrigerantes','Mensajería','Publicidad','Comisiones','Arriendo','Nómina','Servicios','Otros'],methods:['Transferencia','Efectivo'],alertDays:90};
+const cfg=()=>{const c={...DEF,...(S.cfg||{})};if(!Array.isArray(c.lists)||!c.lists.length)c.lists=DEF.lists;if(!Array.isArray(c.cats)||!c.cats.length)c.cats=DEF.cats;if(!Array.isArray(c.methods)||!c.methods.length)c.methods=DEF.methods;return c};
+/* medios de pago: se editan en Ajustes; un pago viejo conserva el suyo aunque ya no esté en la lista */
+const metOpts=sel=>{const L=cfg().methods;return (sel&&!L.includes(sel)?[sel,...L]:L).map(m=>opt(m,m,m===sel)).join('')};
 const KINDS=['Clínica','Médico','Centro estético','Spa','Distribuidor','Otro'];
 const REASONS=['Muestra médica','Daño o rotura','Pérdida de cadena de frío','Vencido','Conteo físico','Devolución de cliente','Otro'];
 const PRESETS=[['Botox','Allergan','100 U'],['Botox','Allergan','50 U'],['Dysport','Ipsen','300 U'],['Dysport','Ipsen','500 U'],['Xeomin','Merz','100 U'],['Xeomin','Merz','50 U'],['Nabota','Daewoong','100 U']];
@@ -970,7 +971,7 @@ const pendOf=cid=>D.active.filter(s=>s.cid===cid&&bal(s)>0).sort((a,b)=>String(a
 function prodLines(s){const g=new Map();for(const i of s.items||[]){const k=i.pid+'|'+(+i.price||0),o=g.get(k)||{pid:i.pid,u:+i.price||0,q:0};o.q+=+i.qty||0;g.set(k,o)}return [...g.values()].map(o=>({...o,t:pname(D.P.get(o.pid)),v:o.q*o.u}))}
 function stmtText(cid){const x=D.C.get(cid),c=cfg(),pend=pendOf(cid);
   return [`Hola ${x?.name||''}, este es su estado de cuenta al ${fdate(today())}:`,'',...pend.flatMap(s=>[`*${isSaldo(s)?'Saldo anterior':'Venta '+s.no}*, ${fdate(s.date)}`,...(isSaldo(s)?[]:prodLines(s).map(o=>`• ${num(o.q)} × ${o.t}, ${money(o.u)} c/u = ${money(o.v)}`)),...(+s.disc?[`• Descuento: −${money(s.disc)}`]:[]),...(+s.ship?[`• Flete: ${money(s.ship)}`]:[]),...(paid(s)>0?[`Valor: ${money(tot(s))}`,`Abonado: ${money(paid(s))}`]:[]),`Saldo: ${money(bal(s))}`,'']),`*Total pendiente: ${money(sum(pend,bal))}*`].join('\n')}
-const payTxt=m=>!m?'Abono':m==='Efectivo'?'Abono en efectivo':'Abono por '+(['Transferencia','Tarjeta','Consignación'].includes(m)?m.toLowerCase():m);
+const payTxt=m=>!m?'Abono':m==='Efectivo'?'Abono en efectivo':/^transferencia/i.test(m)?'Abono por transferencia':'Abono por '+m;
 function stmtRows(cid){const L=[];
   for(const s of pendOf(cid)){const ref=isSaldo(s)?'el saldo anterior':s.no;
     if(isSaldo(s))L.push({d:s.date,t:'Saldo anterior'+(s.note?': '+s.note:''),v:sub(s)});
@@ -1033,9 +1034,9 @@ function payEdit(sid,i){
   const s=S.sales.find(x=>x.id===sid),p=s?.pays?.[i];if(!p){toast('Ese pago ya no existe');return}
   const same=(a,b)=>a&&b&&a.date===b.date&&+a.amount===+b.amount&&(a.method||'')===(b.method||'');
   const ixOf=pays=>same(pays[i],p)?i:pays.findIndex(x=>same(x,p));
-  const max=tot(s)-(paid(s)-(+p.amount||0)),mets=METHODS.includes(p.method)||!p.method?METHODS:[p.method,...METHODS];
+  const max=tot(s)-(paid(s)-(+p.amount||0));
   openDlg({title:'Pago de '+fdate(p.date),sub:esc(nameC(s.cid))+', '+esc((isSaldo(s)?'saldo anterior ':'venta ')+s.no),
-    body:`<div class="g2"><label class="f">Valor<small>Hasta ${money(max)}, lo que falta de esta ${isSaldo(s)?'deuda':'venta'}</small><input class="money" name="amt" id="pe-amt" inputmode="numeric" autocomplete="off" value="${fin(p.amount)}"></label><label class="f">Medio de pago<select name="met" id="pe-m">${mets.map(m=>opt(m,m,m===p.method)).join('')}</select></label></div>
+    body:`<div class="g2"><label class="f">Valor<small>Hasta ${money(max)}, lo que falta de esta ${isSaldo(s)?'deuda':'venta'}</small><input class="money" name="amt" id="pe-amt" inputmode="numeric" autocomplete="off" value="${fin(p.amount)}"></label><label class="f">Medio de pago<select name="met" id="pe-m">${metOpts(p.method)}</select></label></div>
     <label class="f">Fecha del pago<input type="date" name="date" id="pe-d" value="${esc(p.date||today())}"></label>`,
     foot:`<button type="button" class="b d sp w" id="pe-del">Eliminar pago</button>${cancelBtn()}<button type="submit" class="b w">Guardar cambios</button>`,
     wire(f){arm(f.querySelector('#pe-del'),async()=>{const cur=S.sales.find(x=>x.id===sid);const pays=(cur?.pays||[]).slice(),ix=ixOf(pays);if(ix<0){dlg.close();toast('Ese pago ya no existe');return}
@@ -1110,7 +1111,7 @@ function saleForm(pre={}){
     ${hm?`<div class="g2"><label class="f">Separar hasta<small>Si pasa la fecha, te aviso en Inicio</small><input type="date" name="until" id="s-until" value="${addDays(today(),7)}"></label><label class="f">Lista de precios<small>Para guardar el precio acordado</small><select name="list" id="s-list">${lists}</select></label></div>
     <label class="f">Nota<textarea name="note" id="s-note" rows="2" placeholder="Para cuándo lo necesita o cómo lo va a pagar"></textarea></label><input type="hidden" name="date" id="s-date" value="${today()}">`
     :`<fieldset class="f"><legend>¿Cómo pagó?</legend><div class="seg" role="radiogroup"><label><input type="radio" name="pay" value="all" checked><span>Pagó todo</span></label><label><input type="radio" name="pay" value="part"><span>Abonó una parte</span></label><label><input type="radio" name="pay" value="none"><span>A crédito</span></label></div></fieldset>
-    <div class="g2" id="s-payf"><label class="f" id="s-amtw">Valor recibido<input class="money" name="paid" id="s-paid" inputmode="numeric" autocomplete="off"></label><label class="f">Medio de pago<select name="method" id="s-met">${METHODS.map(m=>opt(m,m)).join('')}</select></label></div>
+    <div class="g2" id="s-payf"><label class="f" id="s-amtw">Valor recibido<input class="money" name="paid" id="s-paid" inputmode="numeric" autocomplete="off"></label><label class="f">Medio de pago<select name="method" id="s-met">${metOpts()}</select></label></div>
     <details class="more"><summary>Más opciones: fecha, descuento, flete, despacho</summary><div>
     <div class="g2"><label class="f">Fecha de la venta<input type="date" name="date" id="s-date" value="${today()}"></label><label class="f">Fecha límite de pago<input type="date" name="due" id="s-due" value="${today()}"></label></div>
     <div class="g2"><label class="f">Lista de precios<select name="list" id="s-list">${lists}</select></label><label class="f">Descuento<input class="money" name="disc" id="s-disc" inputmode="numeric" placeholder="0" autocomplete="off"></label></div>
@@ -1256,7 +1257,7 @@ function payForm(cid){
   const cl=[...owe.keys()].map(id=>D.C.get(id)||{id,name:'Cliente eliminado'}).sort(byName);
   openDlg({title:'Registrar abono',sub:'Se aplica primero a las ventas más antiguas',
     body:`<label class="f">Cliente<select name="cid" id="a-cid">${cl.map(x=>opt(x.id,x.name+', debe '+money(owe.get(x.id)),x.id===cid)).join('')}</select></label>
-    <div class="g2"><label class="f">Valor recibido<input class="money" name="amt" id="a-amt" inputmode="numeric" autocomplete="off"></label><label class="f">Medio de pago<select name="method" id="a-met">${METHODS.map(m=>opt(m,m)).join('')}</select></label></div>
+    <div class="g2"><label class="f">Valor recibido<input class="money" name="amt" id="a-amt" inputmode="numeric" autocomplete="off"></label><label class="f">Medio de pago<select name="method" id="a-met">${metOpts()}</select></label></div>
     <label class="f">Fecha del pago<input type="date" name="date" id="a-date" value="${today()}"></label>
     <div class="sum" id="a-plan"></div><div id="a-rbw"></div>`,
     foot:`${cancelBtn()}<button type="submit" class="b w">Registrar abono</button>`,
@@ -1278,7 +1279,7 @@ function reimbForm(){
   const ow=owner(),pe=S.expenses.filter(e=>owed(e)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   if(!pe.length){toast(`No hay gastos pendientes por reintegrar a ${ow}`);return}
   openDlg({title:'Registrar reintegro',sub:`Dinero que se le devuelve a ${esc(ow)} por gastos que pagó de su bolsillo. Se aplica primero a los más antiguos.`,
-    body:`<div class="g2"><label class="f">Valor reintegrado<input class="money" name="amt" id="r-amt" inputmode="numeric" autocomplete="off" value="${fin(sum(pe,owed))}"></label><label class="f">Medio<select name="method" id="r-met">${METHODS.map(m=>opt(m,m)).join('')}</select></label></div>
+    body:`<div class="g2"><label class="f">Valor reintegrado<input class="money" name="amt" id="r-amt" inputmode="numeric" autocomplete="off" value="${fin(sum(pe,owed))}"></label><label class="f">Medio<select name="method" id="r-met">${metOpts()}</select></label></div>
     <label class="f">Fecha<input type="date" name="date" id="r-date" value="${today()}"></label><div class="sum" id="r-plan"></div>`,
     foot:`${cancelBtn()}<button type="submit" class="b w">Registrar reintegro</button>`,
     wire(f){const amt=f.querySelector('#r-amt');
@@ -1357,7 +1358,7 @@ function saleView(id){
     <div class="sum">${s.disc||s.ship?`<div><span>Productos</span><span>${money(sub(s))}</span></div>`:''}${s.disc?`<div><span>Descuento</span><span>−${money(s.disc)}</span></div>`:''}${s.ship?`<div><span>Flete</span><span>${money(s.ship)}</span></div>`:''}<div class="t"><span>Total</span><span>${money(tot(s))}</span></div><div><span>Abonado</span><span>${money(paid(s))}</span></div><div><b>Saldo</b><b class="${b>0?'neg':''}">${money(b)}</b></div></div>
     <dl class="meta"><div><dt>Fecha límite de pago</dt><dd>${fdate(s.due)||'—'}</dd></div><div><dt>Lista</dt><dd>${esc(lname(s.list||'general'))}</dd></div><div><dt>Registró</dt><dd>${esc(by||'Equipo')}</dd></div>${s.heldNo?`<div><dt>Venía del separado</dt><dd>${esc(s.heldNo)}, ${fdate(s.heldOn)}</dd></div>`:''}</dl>
     <h3>Pagos</h3>${(s.pays||[]).length?`<div>${s.pays.map((p,i)=>`<div class="hb"><span class="hl">${fdate(p.date)}, ${esc(p.method||'')}</span><span class="hv">${money(p.amount)}<button type="button" class="lk w" data-act="payEdit" data-id="${esc(s.id)}" data-i="${i}" style="margin-left:12px">Editar</button></span></div>`).join('')}</div>`:'<p class="m">Sin pagos registrados.</p>'}
-    ${s.status!=='anulada'&&b>0?`<div class="g2 w"><label class="f">Abono<input class="money" name="amt" id="v-amt" inputmode="numeric" value="${fin(b)}" autocomplete="off"></label><label class="f">Medio<select name="pmet" id="v-pm">${METHODS.map(m=>opt(m,m)).join('')}</select></label><label class="f">Fecha<input type="date" name="pdate" id="v-pd" value="${today()}"></label></div><div id="v-rbw" class="w"></div><button type="submit" class="b w" style="justify-self:start">Registrar abono</button>`:''}
+    ${s.status!=='anulada'&&b>0?`<div class="g2 w"><label class="f">Abono<input class="money" name="amt" id="v-amt" inputmode="numeric" value="${fin(b)}" autocomplete="off"></label><label class="f">Medio<select name="pmet" id="v-pm">${metOpts()}</select></label><label class="f">Fecha<input type="date" name="pdate" id="v-pd" value="${today()}"></label></div><div id="v-rbw" class="w"></div><button type="submit" class="b w" style="justify-self:start">Registrar abono</button>`:''}
     ${linked.length?`<h3>Gastos de esta venta</h3><div>${linked.map(e=>`<div class="hb"><span class="hl">${esc(e.cat)}</span><span class="hv">${money(e.amount)}</span><span class="hs">${esc(e.desc||'')}</span></div>`).join('')}</div>`:''}
     ${s.note?`<h3>Nota</h3><p>${esc(s.note)}</p>`:''}`,
     foot:`<button type="button" class="b d sp w" id="v-del">Eliminar</button><button type="button" class="b o w" id="v-void">${s.status==='anulada'?'Reactivar':'Anular'}</button>${cancelBtn('Cerrar')}`,
@@ -1384,7 +1385,7 @@ function expForm(id){
     ${e&&isOwn(e)?`<div class="sum"><div><span>Reintegrado a ${esc(ow)}</span><span>${money(bk)}</span></div><div><b>Pendiente</b><b class="${owed(e)?'neg':''}">${money(owed(e))}</b></div>${(e.back||[]).map(b=>`<div class="m"><span>${fdate(b.date)}, ${esc(b.method||'')}</span><span>${money(b.amount)}</span></div>`).join('')}</div>`:''}
     <label class="f">Categoría<select name="cat" id="g-cat">${cats.map(x=>opt(x,x,x===e?.cat)).join('')}</select></label>
     <label class="f">Descripción<input name="desc" id="g-desc" value="${esc(e?.desc||'')}" placeholder="Nevera de icopor y 4 geles, envío a Medellín"></label>
-    <div class="g2"><label class="f">Fecha<input type="date" name="date" id="g-date" value="${esc(e?.date||today())}"></label><label class="f">Medio de pago<select name="method" id="g-met"><option value="">Sin especificar</option>${METHODS.map(m=>opt(m,m,m===e?.method)).join('')}</select></label></div>
+    <div class="g2"><label class="f">Fecha<input type="date" name="date" id="g-date" value="${esc(e?.date||today())}"></label><label class="f">Medio de pago<select name="method" id="g-met"><option value="">Sin especificar</option>${metOpts(e?.method)}</select></label></div>
     <label class="f">Venta relacionada<small>Así, cuando ese cliente pague, la app te ofrece reintegrar este gasto</small><select name="sid" id="g-sid"><option value="">Ninguna</option>${rs.map(s=>opt(s.id,s.no+', '+nameC(s.cid)+', '+fdate(s.date),s.id===e?.sid)).join('')}</select></label>`,
     foot:`${e?'<button type="button" class="b d sp w" id="g-del">Eliminar</button>':''}${cancelBtn()}<button type="submit" class="b w">${e?'Guardar':'Registrar gasto'}</button>`,
     wire(f){arm(f.querySelector('#g-del'),async()=>{const copy=clean(e);await del('expenses',id);dlg.close();toast('Gasto eliminado',()=>put('expenses',id,copy))})},
@@ -1410,6 +1411,7 @@ function cfgForm(){
     <div class="g2"><label class="f">Departamento<select name="s_dept" id="a-sdept">${deptOpts(sn.dept)}</select></label><label class="f">Ciudad<input name="s_city" id="a-scity" value="${esc(sn.city)}"></label></div>
     <label class="f">Dirección<small>Opcional</small><input name="s_addr" id="a-saddr" value="${esc(sn.addr)}"></label>
     <h3>Listas de precios</h3><div id="a-lists" style="display:grid;gap:8px">${c.lists.map(rw).join('')}</div><button type="button" class="b o" id="a-addl" style="justify-self:start">+ Agregar lista</button>
+    <h3>Medios de pago</h3><label class="f">Uno por línea<small>El primero sale elegido por defecto</small><textarea name="methods" id="a-mets" rows="4">${esc(c.methods.join('\n'))}</textarea></label>
     <h3>Categorías de gastos</h3><label class="f">Una por línea<textarea name="cats" id="a-cats" rows="8">${esc(c.cats.join('\n'))}</textarea></label>
     <label class="f">Avisar vencimiento de lotes con esta anticipación, en días<input type="number" name="alertDays" id="a-days" min="1" step="1" inputmode="numeric" value="${esc(c.alertDays)}"></label>`,
     foot:`${cancelBtn()}<button type="submit" class="b">Guardar ajustes</button>`,
@@ -1419,8 +1421,9 @@ function cfgForm(){
     async submit(fd){const lists=[];for(const i of frm.querySelectorAll('[data-lid]')){const n=i.value.trim();if(!n)continue;let id=i.dataset.lid||n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'lista';if(!i.dataset.lid&&lists.some(l=>l.id===id))id+='-'+uid().slice(-3);lists.push({id,name:n})}
       if(!lists.length)return fail('Debe existir al menos una lista de precios.');
       const cats=String(fd.get('cats')||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!cats.length)return fail('Agrega al menos una categoría de gasto.');
+      const methods=String(fd.get('methods')||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!methods.length)return fail('Agrega al menos un medio de pago.');
       const sender={};for(const k of Object.keys(DEF.sender))sender[k]=String(fd.get('s_'+k)||'').trim();
-      const conf={...(S.cfg||{}),business:String(fd.get('business')||'').trim(),sender,lists,cats:[...new Set(cats)],alertDays:Math.max(1,Math.round(N(fd.get('alertDays'))||90))};
+      const conf={...(S.cfg||{}),business:String(fd.get('business')||'').trim(),sender,lists,cats:[...new Set(cats)],methods:[...new Set(methods)],alertDays:Math.max(1,Math.round(N(fd.get('alertDays'))||90))};
       await put('config','main',conf);S.cfg=conf;brand();toast('Ajustes guardados');go()}
   });
 }
