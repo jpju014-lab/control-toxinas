@@ -502,6 +502,8 @@ const lotsOf=pid=>D.lots.filter(l=>l.pid===pid).sort((a,b)=>(a.exp||'9999').loca
 const vigQ=pid=>sum(lotsOf(pid).filter(vig),l=>l.q);
 const lname=id=>(cfg().lists.find(l=>l.id===id)||{}).name||cap(String(id||'general'));
 const VAL_LIST='mayorista';
+/* lista con la que nacen los clientes y ventas nuevos */
+const defList=()=>{const L=cfg().lists;return (L.find(l=>l.id===VAL_LIST)||L[0]).id};
 const price=(p,list)=>{const pr=(p&&p.prices)||{};return +(pr[list]??pr.general??0)||0};
 const nameC=id=>D.C.get(id)?.name||'Cliente eliminado';
 
@@ -942,7 +944,7 @@ function cliForm(id,back,after){
     <div id="c-more" class="items"></div>
     <button type="button" class="b o" id="c-addad" style="justify-self:start">+ Agregar otra dirección</button>
     <h3>Condiciones de venta</h3>
-    <div class="g2"><label class="f">Lista de precios<select name="list" id="c-list">${c.lists.map(l=>opt(l.id,l.name,l.id===(x?.list||'general'))).join('')}</select></label><label class="f">Plazo de pago<select name="plazo" id="c-plazo">${PLAZOS.map(d=>opt(d,d?d+' días':'De contado',pz===d)).join('')}${PLAZOS.includes(pz)?'':opt(pz,pz+' días',true)}</select></label></div>
+    <div class="g2"><label class="f">Lista de precios<select name="list" id="c-list">${c.lists.map(l=>opt(l.id,l.name,l.id===(x?x.list||'general':defList()))).join('')}</select></label><label class="f">Plazo de pago<select name="plazo" id="c-plazo">${PLAZOS.map(d=>opt(d,d?d+' días':'De contado',pz===d)).join('')}${PLAZOS.includes(pz)?'':opt(pz,pz+' días',true)}</select></label></div>
     <details class="more"><summary>Más datos</summary><div>
     <label class="f">Tipo de cliente<select name="kind" id="c-kind">${KINDS.map(k=>opt(k,k,k===x?.kind)).join('')}</select></label>
     <label class="f">Correo<input name="email" id="c-email" type="email" inputmode="email" value="${esc(x?.email||'')}"></label>
@@ -1113,7 +1115,7 @@ function saleForm(pre={}){
   const ps=S.products.filter(p=>p.active!==false||(H&&(H.items||[]).some(i=>i.pid===p.id))).sort(byName);
   if(!ps.length){SKIP=null;toast('Primero crea un producto');location.hash='inventario';return}
   const c=cfg(),cs=S.clients.slice().sort(byName),cid0=H?H.cid:pre.cid;
-  const lists=c.lists.map(l=>opt(l.id,l.name,H&&l.id===H.list)).join('');
+  const lists=c.lists.map(l=>opt(l.id,l.name,l.id===(H?H.list:defList()))).join('');
   openDlg({title:hm?'Separar mercancía':H?'Convertir en venta':'Nueva venta',
     sub:hm?'Número '+esc(nextNo('S'))+'. Los viales quedan apartados para este cliente.':H?`Separado ${esc(H.no)}, se registra como venta ${esc(nextNo())}`:'Número '+esc(nextNo()),
     body:`<label class="f">Cliente<select name="cid" id="s-cid"><option value="">Elige un cliente</option>${cs.map(x=>opt(x.id,x.name,x.id===cid0)).join('')}${H?'':'<option value="__new">+ Crear cliente nuevo</option>'}</select></label>
@@ -1168,7 +1170,7 @@ function saleForm(pre={}){
       if(H){for(const i of H.items||[])add(i.pid,i.qty,i.price,i.lot);setCli(true)}
       else if(pre.draft){for(const i of pre.draft.items)add(i.pid,i.qty,i.price,i.lot);
         for(const[k,v]of Object.entries(pre.draft.fields)){if(k==='due')continue;f.querySelectorAll(`[name="${k}"]`).forEach(e=>{if(e.type==='radio')e.checked=e.value===v;else if(e.type==='checkbox')e.checked=!!v;else e.value=v})}
-        if(cid0)setCli(true);const pv=pre.draft.fields.pay;if(pv)setPay(pv);if(pv==='part'&&pre.draft.fields.paid){pi.value=pre.draft.fields.paid;recalc()}frm.dataset.dirty='1'}
+        if(cid0)setCli(pre.draft.fields.list===D.C.get(cid0)?.list);const pv=pre.draft.fields.pay;if(pv)setPay(pv);if(pv==='part'&&pre.draft.fields.paid){pi.value=pre.draft.fields.paid;recalc()}frm.dataset.dirty='1'}
       else{add(pre.pid);if(cid0)setCli(false)}
     },
     async submit(fd){
