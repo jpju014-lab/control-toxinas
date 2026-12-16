@@ -948,50 +948,48 @@ function cliForm(id,back,after){
 
 const waLink=(phone,txt)=>{let d=String(phone||'').replace(/\D/g,'');if(d.length===10)d='57'+d;return 'https://wa.me/'+(d.length>=11?d:'')+'?text='+encodeURIComponent(txt)};
 const pendOf=cid=>D.active.filter(s=>s.cid===cid&&bal(s)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+/* productos de una venta, sumando los lotes del mismo producto y precio */
+function prodLines(s){const g=new Map();for(const i of s.items||[]){const k=i.pid+'|'+(+i.price||0),o=g.get(k)||{pid:i.pid,u:+i.price||0,q:0};o.q+=+i.qty||0;g.set(k,o)}return [...g.values()].map(o=>({...o,t:pname(D.P.get(o.pid)),v:o.q*o.u}))}
 function stmtText(cid){const x=D.C.get(cid),c=cfg(),pend=pendOf(cid);
-  return [`Hola ${x?.name||''}, este es su estado de cuenta al ${fdate(today())}:`,'',...pend.map(s=>`${isSaldo(s)?'Saldo anterior':s.no} del ${fdate(s.date)}: saldo ${money(bal(s))}${overdue(s)?` (venció el ${fdate(s.due)})`:s.due?` (vence el ${fdate(s.due)})`:''}`),'',`Total pendiente: ${money(sum(pend,bal))}`].join('\n')}
+  return [`Hola ${x?.name||''}, este es su estado de cuenta al ${fdate(today())}:`,'',...pend.flatMap(s=>[`*${isSaldo(s)?'Saldo anterior':'Venta '+s.no}*, ${fdate(s.date)}`,...(isSaldo(s)?[]:prodLines(s).map(o=>`• ${num(o.q)} × ${o.t}, ${money(o.u)} c/u = ${money(o.v)}`)),...(+s.disc?[`• Descuento: −${money(s.disc)}`]:[]),...(+s.ship?[`• Flete: ${money(s.ship)}`]:[]),...(paid(s)>0?[`Valor: ${money(tot(s))}`,`Abonado: ${money(paid(s))}`]:[]),`Saldo: ${money(bal(s))}`,'']),`*Total pendiente: ${money(sum(pend,bal))}*`].join('\n')}
 const payTxt=m=>!m?'Abono':m==='Efectivo'?'Abono en efectivo':'Abono por '+(['Transferencia','Tarjeta','Consignación'].includes(m)?m.toLowerCase():m);
 function stmtRows(cid){const L=[];
-  for(const s of pendOf(cid)){const od=overdue(s),dueT=s.due?(od?'venció el ':'vence el ')+fdate(s.due):'',ref=isSaldo(s)?'el saldo anterior':s.no;
-    const meta=[isSaldo(s)?'':s.no,dueT].filter(Boolean).join(', ');
-    if(isSaldo(s))L.push({d:s.date,t:'Saldo anterior'+(s.note?': '+s.note:''),m:meta,red:!!od,v:sub(s)});
-    else{const g=new Map();for(const i of s.items||[]){const k=i.pid+'|'+(+i.price||0);const o=g.get(k)||{pid:i.pid,u:+i.price||0,q:0};o.q+=+i.qty||0;g.set(k,o)}
-      const gs=[...g.values()],one=gs.length===1;
-      const sub=gs.map(o=>`${num(o.q)} × ${pname(D.P.get(o.pid))}${one?'':', '+money(o.u)+' c/u'}`);
-      if(+s.disc)sub.push('Descuento −'+money(s.disc));if(+s.ship)sub.push('Flete '+money(s.ship));
-      L.push({d:s.date,t:'Venta '+s.no,sub,m:dueT,red:!!od,q:sum(gs,o=>o.q),u:one&&!+s.disc&&!+s.ship?gs[0].u:0,v:tot(s)})}
+  for(const s of pendOf(cid)){const ref=isSaldo(s)?'el saldo anterior':s.no;
+    if(isSaldo(s))L.push({d:s.date,t:'Saldo anterior'+(s.note?': '+s.note:''),v:sub(s)});
+    else{const ds=prodLines(s);if(+s.disc)ds.push({t:'Descuento',v:-s.disc});if(+s.ship)ds.push({t:'Flete',v:+s.ship});
+      L.push({d:s.date,t:'Venta '+s.no,ds,v:tot(s)})}
     for(const p of s.pays||[])L.push({d:p.date,t:payTxt(p.method),m:'Aplicado a '+ref,v:-(+p.amount||0),pay:1})}
   L.sort((a,b)=>String(a.d).localeCompare(String(b.d))||(a.pay||0)-(b.pay||0));
   let run=0;for(const r of L){run+=r.v;r.b=run}return L}
 async function stmtImage(cid){
-  D=derive();const x=D.C.get(cid),c=cfg(),snd={...DEF.sender,...(c.sender||{})},rows=stmtRows(cid),pend=pendOf(cid),tb=sum(pend,bal),tv=sum(pend.filter(s=>overdue(s)),bal);
+  D=derive();const x=D.C.get(cid),c=cfg(),snd={...DEF.sender,...(c.sender||{})},rows=stmtRows(cid),pend=pendOf(cid),tb=sum(pend,bal);
   try{await Promise.all(['500','600','700','800'].map(w=>document.fonts.load(w+' 24px Manrope')))}catch{}
-  const W=1200,PX=56,FF='Manrope, system-ui, sans-serif',INK='#101418',MUTE='#5b6570',LINE='#dfe3e8',ACC='#1f5ad6',RED='#c62828',OK='#1b7a3d';
+  const W=1200,PX=56,FF='Manrope, system-ui, sans-serif',INK='#101418',MUTE='#5b6570',LINE='#dfe3e8',ACC='#1f5ad6',SOFT='#39424c',OK='#1b7a3d';
   const cv=document.createElement('canvas');let ctx=cv.getContext('2d'),draw=false;
   const T=(t,x,y,{w=500,s=22,c=INK,al='left'}={})=>{ctx.font=`${w} ${s}px ${FF}`;if(draw){ctx.fillStyle=c;ctx.textAlign=al;ctx.fillText(String(t),x,y)}};
   const wrap=(t,mw,w,s)=>{ctx.font=`${w} ${s}px ${FF}`;const out=[];let ln='';for(const wd of String(t).split(/\s+/)){const tt=ln?ln+' '+wd:wd;if(ctx.measureText(tt).width>mw&&ln){out.push(ln);ln=wd}else ln=tt}if(ln)out.push(ln);return out.length?out:['']};
   const box=(x,y,w,h,fill,stroke,r=0)=>{if(!draw)return;ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}};
   const hl=(y,c=LINE,lw=1.5)=>{if(!draw)return;ctx.fillStyle=c;ctx.fillRect(PX,y,W-2*PX,lw)};
   const mny=v=>(v<0?'−':'')+money(Math.abs(v));
-  const C=[{h:'Fecha',w:150},{h:'Detalle',w:0},{h:'Cant.',w:70,r:1},{h:'Valor unit.',w:160,r:1},{h:'Valor',w:170,r:1},{h:'Saldo',w:170,r:1}];
+  const C=[{h:'Fecha',w:150},{h:'Detalle',w:0},{h:'Cant.',w:70,r:1},{h:'Valor unit.',w:160,r:1},{h:'Valor total',w:170,r:1},{h:'Saldo',w:170,r:1}];
   C[1].w=W-2*PX-C.reduce((a,k)=>a+k.w,0);let cx=PX;for(const k of C){k.x=cx;cx+=k.w;k.tx=k.r?cx-8:k.x+8}
   const paint=()=>{let y=0;
     box(0,0,W,220,ACC);
     T('Estado de cuenta',PX,102,{w:800,s:54,c:'#fff'});T('Corte al '+fdate(today()),PX,148,{w:600,s:24,c:'#dbe6ff'});
     y=280;T('Cliente',PX,y,{w:600,s:20,c:MUTE});y+=42;
     for(const l of wrap(x?.name||'Cliente',W-2*PX,800,34)){T(l,PX,y,{w:800,s:34});y+=42}
-    y+=22;const bw=(W-2*PX-24)/2;
-    box(PX,y,bw,128,null,LINE,16);box(PX+bw+24,y,bw,128,null,LINE,16);
+    y+=22;box(PX,y,W-2*PX,128,null,LINE,16);
     T('Saldo pendiente',PX+26,y+44,{w:600,s:21,c:MUTE});T(money(tb),PX+26,y+100,{w:800,s:44});
-    T('Vencido',PX+bw+50,y+44,{w:600,s:21,c:MUTE});T(money(tv),PX+bw+50,y+100,{w:800,s:44,c:tv?RED:INK});
     y+=128+44;
     box(PX,y,W-2*PX,54,'#eef2f8',null,10);for(const k of C)T(k.h,k.tx,y+35,{w:700,s:19,c:MUTE,al:k.r?'right':'left'});y+=54;
-    for(const r of rows){const ls=wrap(r.t,C[1].w-16,700,22),ss=(r.sub||[]).flatMap(t=>wrap(t,C[1].w-16,500,19)),h=Math.max(66,18+ls.length*29+ss.length*26+(r.m?27:0)+12),b0=y+40;
+    for(const r of rows){const ls=wrap(r.t,C[1].w-16,700,22),ds=(r.ds||[]).map(o=>({...o,ls:wrap(o.t,C[1].w-16,500,20)})),b0=y+40;
       T(fdate(r.d),C[0].tx,b0,{w:500,s:21});ls.forEach((l,i)=>T(l,C[1].tx,b0+i*29,{w:700,s:22}));
-      ss.forEach((l,i)=>T(l,C[1].tx,b0+ls.length*29+i*26-2,{w:500,s:19,c:'#2b333b'}));
-      if(r.m)T(r.m,C[1].tx,b0+ls.length*29+ss.length*26-2,{w:500,s:18,c:r.red?RED:MUTE});
-      if(r.q)T(num(r.q),C[2].tx,b0,{w:500,s:21,al:'right'});if(r.u)T(money(r.u),C[3].tx,b0,{w:500,s:21,al:'right'});
-      T(mny(r.v),C[4].tx,b0,{w:600,s:21,c:r.v<0?OK:INK,al:'right'});T(money(r.b),C[5].tx,b0,{w:700,s:21,al:'right'});
+      T(mny(r.v),C[4].tx,b0,{w:700,s:21,c:r.v<0?OK:INK,al:'right'});T(money(r.b),C[5].tx,b0,{w:700,s:21,al:'right'});
+      let yy=b0+ls.length*29+4;
+      for(const o of ds){o.ls.forEach((l,i)=>T(l,C[1].tx,yy+i*27,{w:500,s:20,c:SOFT}));
+        if(o.q)T(num(o.q),C[2].tx,yy,{w:500,s:20,c:SOFT,al:'right'});if(o.u)T(money(o.u),C[3].tx,yy,{w:500,s:20,c:SOFT,al:'right'});T(mny(o.v),C[4].tx,yy,{w:500,s:20,c:SOFT,al:'right'});yy+=o.ls.length*27+5}
+      if(r.m){T(r.m,C[1].tx,yy-4,{w:500,s:18,c:MUTE});yy+=27}
+      const h=Math.max(66,yy-y-8);
       y+=h;hl(y)}
     hl(y,INK,3);y+=62;T('Saldo total pendiente',PX,y,{w:800,s:28});T(money(tb),W-PX,y+2,{w:800,s:36,c:ACC,al:'right'});
     y+=58;T('Valores en pesos colombianos.',PX,y,{w:500,s:19,c:MUTE});return y+50};
@@ -1292,18 +1290,23 @@ function saldoForm(cid){
 }
 function shipForm(id,then){
   const s=S.sales.find(x=>x.id===id);if(!s)return;D=derive();const x=D.C.get(s.cid),e=s.env||{};
-  const msg=(car,g,foto)=>[`Hola ${x?.name||''}, le confirmamos el despacho de su pedido ${s.no} (${itemsTxt(s)}).`,'',`Transportadora: ${car||'por confirmar'}`,`Número de guía: ${g||'por confirmar'}`,'','Al recibirlo, guarde los viales en nevera entre 2 °C y 8 °C.'+(foto?' Le compartimos la foto de la guía.':''),'','Quedamos atentos.'].join('\n');
+  const qs=new Map();for(const i of s.items||[])qs.set(i.pid,(qs.get(i.pid)||0)+(+i.qty||0));
+  const nv=units(s),msg=(car,g,foto,d)=>[`Hola ${x?.name||''},`,'','¡Muchas gracias por su compra! Su pedido ya va en camino.','',
+    '*Detalle del envío*',...[...qs].map(([p,q])=>`• *${num(q)}* ${pname(D.P.get(p))}`),`Total: ${num(nv)} ${nv===1?'vial':'viales'}`,'',
+    '*Datos de la guía*',`• Transportadora: ${car||'por confirmar'}`,`• Número de guía: ${g||'por confirmar'}`,`• Fecha de envío: ${fdate(d||today())}`,...(foto?['',foto===1?'Le compartimos la foto de la guía.':'Le compartimos las fotos del envío.']:[]),'',
+    '*Al recibir su pedido*','Guarde los viales en nevera, entre 2 °C y 8 °C.','',
+    'Gracias por su confianza. Cualquier inquietud, con gusto le atendemos.'].join('\n');
   const save=async(v,sent)=>{const cur=S.sales.find(y=>y.id===id);await put('sales',id,{...cur,env:{carrier:v.carrier,guide:v.guide,date:v.date,sent:sent?today():(cur.env?.sent||'')}});ls.set('carrier',v.carrier)};
   openDlg({title:'Envío de '+s.no,sub:esc(nameC(s.cid))+(x?.phone?', '+esc(x.phone):''),
     body:`<div class="g2"><label class="f">Transportadora<input name="carrier" id="e-car" list="e-cars" value="${esc(e.carrier||ls.get('carrier',''))}" autocomplete="off"><datalist id="e-cars">${CARRIERS.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></label><label class="f">Número de guía<input name="guide" id="e-g" value="${esc(e.guide||'')}" autocomplete="off"></label></div>
     <label class="f">Fecha de envío<input type="date" name="edate" id="e-d" value="${esc(e.date||today())}"></label>
     <label class="f">Foto de la guía<small>Tómala o elígela de la galería. Va en el mensaje; la app no la guarda.</small><input type="file" name="photo" id="e-ph" accept="image/*" multiple></label>
-    <label class="f">Mensaje para el cliente<small>Se arma solo; puedes cambiarlo</small><textarea name="msg" id="e-msg" rows="9"></textarea></label>
+    <label class="f">Mensaje para el cliente<small>Se arma solo; puedes cambiarlo</small><textarea name="msg" id="e-msg" rows="20"></textarea></label>
     <p class="m sm" id="e-hint"></p>`,
     foot:`${cancelBtn(then?'Ahora no':'Cancelar')}<button type="submit" class="b o w">Guardar sin avisar</button><button type="button" class="b w" id="e-wa">Guardar y enviar por WhatsApp</button>`,
     wire(f){if(then)f.querySelectorAll('[data-close],[data-close2]').forEach(b=>b.onclick=()=>{dlg.close();then()});const car=f.querySelector('#e-car'),g=f.querySelector('#e-g'),m=f.querySelector('#e-msg'),ph=f.querySelector('#e-ph'),hint=f.querySelector('#e-hint');
-      let own=false;m.value=msg(car.value.trim(),g.value.trim(),0);m.addEventListener('input',e=>{if(e.isTrusted)own=true});
-      const up=()=>{if(!own)m.value=msg(car.value.trim(),g.value.trim(),ph.files.length)};car.addEventListener('input',up);car.addEventListener('change',up);g.addEventListener('input',up);
+      const ed=f.querySelector('#e-d');let own=false;m.value=msg(car.value.trim(),g.value.trim(),0,ed.value);m.addEventListener('input',e=>{if(e.isTrusted)own=true});
+      const up=()=>{if(!own)m.value=msg(car.value.trim(),g.value.trim(),ph.files.length,ed.value)};ed.addEventListener('change',up);car.addEventListener('input',up);car.addEventListener('change',up);g.addEventListener('input',up);
       const canFiles=fs=>fs.length&&navigator.canShare&&navigator.canShare({files:fs});
       const setHint=()=>{const fs=[...ph.files];hint.textContent=canFiles(fs)?`Se abre el menú para compartir: elige WhatsApp y el chat de ${x?.name||'el cliente'}. El mensaje también queda copiado, por si WhatsApp no lo pega.`:fs.length?'Este navegador no puede pasarle fotos a WhatsApp: se abre el chat con el mensaje y adjuntas la foto allí.':x?.phone?`Se abre el chat de ${x.name} con el mensaje listo.`:'El cliente no tiene celular guardado: WhatsApp te pedirá elegir el chat.'};
       ph.addEventListener('change',()=>{setHint();up()});setHint();
