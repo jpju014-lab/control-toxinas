@@ -1,6 +1,6 @@
 // Guarda la página para que abra rápido y sin señal. Siempre intenta
 // primero la versión de internet, así cada cambio publicado llega solo.
-const CACHE = 'toxinas-v14';
+const CACHE = 'toxinas-v15';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
