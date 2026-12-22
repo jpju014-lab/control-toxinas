@@ -988,21 +988,24 @@ async function sendWa({files=[],png=null,text,phone}){
     catch{for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()}m='No se pudo copiar la imagen y quedó descargada: adjúntala en el chat antes de enviar.'}}
   window.open(waLink(phone,text),'_blank','noopener');if(m)toast(m);return m||true}
 const pendOf=cid=>D.active.filter(s=>s.cid===cid&&bal(s)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+/* historial completo del cliente: todas sus ventas y saldos, pagados o no */
+const histOf=cid=>D.active.filter(s=>s.cid===cid).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.no).localeCompare(String(b.no)));
+const histLbl=L=>L.some(isSaldo)?(L.every(isSaldo)?'Saldo anterior':'Compras y saldo anterior'):'Total comprado';
 /* productos de una venta, sumando los lotes del mismo producto y precio */
 function prodLines(s){const g=new Map();for(const i of s.items||[]){const k=i.pid+'|'+(+i.price||0),o=g.get(k)||{pid:i.pid,u:+i.price||0,q:0};o.q+=+i.qty||0;g.set(k,o)}return [...g.values()].map(o=>({...o,t:pname(D.P.get(o.pid)),v:o.q*o.u}))}
-function stmtText(cid){const x=D.C.get(cid),c=cfg(),pend=pendOf(cid);
-  return [`Hola ${x?.name||''}, este es su estado de cuenta al ${fdate(today())}:`,'',...pend.flatMap(s=>[`*${isSaldo(s)?'Saldo anterior':'Venta '+s.no}*, ${fdate(s.date)}`,...(isSaldo(s)?[]:prodLines(s).map(o=>`• ${num(o.q)} × ${o.t}, ${money(o.u)} c/u = ${money(o.v)}`)),...(+s.disc?[`• Descuento: −${money(s.disc)}`]:[]),...(+s.ship?[`• Flete: ${money(s.ship)}`]:[]),...(paid(s)>0?[`Valor: ${money(tot(s))}`,`Abonado: ${money(paid(s))}`]:[]),`Saldo: ${money(bal(s))}`,'']),`*Total pendiente: ${money(sum(pend,bal))}*`].join('\n')}
+function stmtText(cid){const x=D.C.get(cid),all=histOf(cid),tb=sum(all,bal);
+  return [`Hola ${x?.name||''}, este es su estado de cuenta al ${fdate(today())}:`,'',...all.flatMap(s=>[`*${isSaldo(s)?'Saldo anterior':'Venta '+s.no}*, ${fdate(s.date)}`,...(isSaldo(s)?[]:prodLines(s).map(o=>`• ${num(o.q)} × ${o.t}, ${money(o.u)} c/u = ${money(o.v)}`)),...(+s.disc?[`• Descuento: −${money(s.disc)}`]:[]),...(+s.ship?[`• Flete: ${money(s.ship)}`]:[]),`Valor: ${money(tot(s))}`,...(bal(s)<=0?['Pagada']:[...(paid(s)>0?[`Abonado: ${money(paid(s))}`]:[]),`Saldo: ${money(bal(s))}`]),'']),`${histLbl(all)}: ${money(sum(all,tot))}`,`Total abonado: ${money(sum(all,paid))}`,`*Saldo pendiente: ${money(tb)}*`].join('\n')}
 const payTxt=m=>!m?'Abono':m==='Efectivo'?'Abono en efectivo':/^transferencia/i.test(m)?'Abono por transferencia':'Abono por '+m;
 function stmtRows(cid){const L=[];
-  for(const s of pendOf(cid)){const ref=isSaldo(s)?'el saldo anterior':s.no;
+  for(const s of histOf(cid)){const ref=isSaldo(s)?'al saldo anterior':'a '+s.no;
     if(isSaldo(s))L.push({d:s.date,t:'Saldo anterior'+(s.note?': '+s.note:''),v:sub(s)});
     else{const ds=prodLines(s);if(+s.disc)ds.push({t:'Descuento',v:-s.disc});if(+s.ship)ds.push({t:'Flete',v:+s.ship});
       L.push({d:s.date,t:'Venta '+s.no,ds,v:tot(s)})}
-    for(const p of s.pays||[])L.push({d:p.date,t:payTxt(p.method),m:'Aplicado a '+ref,v:-(+p.amount||0),pay:1})}
+    for(const p of s.pays||[])L.push({d:p.date,t:payTxt(p.method),m:'Aplicado '+ref,v:-(+p.amount||0),pay:1})}
   L.sort((a,b)=>String(a.d).localeCompare(String(b.d))||(a.pay||0)-(b.pay||0));
   let run=0;for(const r of L){run+=r.v;r.b=run}return L}
 async function stmtImage(cid){
-  D=derive();const x=D.C.get(cid),c=cfg(),snd={...DEF.sender,...(c.sender||{})},rows=stmtRows(cid),pend=pendOf(cid),tb=sum(pend,bal);
+  D=derive();const x=D.C.get(cid),c=cfg(),snd={...DEF.sender,...(c.sender||{})},rows=stmtRows(cid),all=histOf(cid),tb=sum(all,bal);
   try{await Promise.all(['500','600','700','800'].map(w=>document.fonts.load(w+' 24px Manrope')))}catch{}
   const W=1200,PX=56,FF='Manrope, system-ui, sans-serif',INK='#101418',MUTE='#5b6570',LINE='#dfe3e8',ACC='#1f5ad6',SOFT='#39424c',OK='#1b7a3d';
   const cv=document.createElement('canvas');let ctx=cv.getContext('2d'),draw=false;
@@ -1019,7 +1022,7 @@ async function stmtImage(cid){
     y=280;T('Cliente',PX,y,{w:600,s:20,c:MUTE});y+=42;
     for(const l of wrap(x?.name||'Cliente',W-2*PX,800,34)){T(l,PX,y,{w:800,s:34});y+=42}
     y+=22;box(PX,y,W-2*PX,128,null,LINE,16);
-    T('Saldo pendiente',PX+26,y+44,{w:600,s:21,c:MUTE});T(money(tb),PX+26,y+100,{w:800,s:44});
+    [['Saldo pendiente',tb,44],[histLbl(all),sum(all,tot),32],['Total abonado',sum(all,paid),32]].forEach(([l,v,s],i)=>{const x0=PX+26+i*370;T(l,x0,y+44,{w:600,s:21,c:MUTE});T(money(v),x0,y+100,{w:800,s})});
     y+=128+44;
     box(PX,y,W-2*PX,54,'#eef2f8',null,10);for(const k of C)T(k.h,k.tx,y+35,{w:700,s:19,c:MUTE,al:k.r?'right':'left'});y+=54;
     for(const r of rows){const ls=wrap(r.t,C[1].w-16,700,22),ds=(r.ds||[]).map(o=>({...o,ls:wrap(o.t,C[1].w-16,500,20)})),b0=y+40;
@@ -1071,22 +1074,22 @@ function payEdit(sid,i){
 }
 
 function stmtView(cid,fromSale){
-  D=derive();const x=D.C.get(cid),pend=pendOf(cid);
+  D=derive();const x=D.C.get(cid),pend=pendOf(cid),all=histOf(cid);
   const tb=sum(pend,bal),tv=sum(pend.filter(s=>overdue(s)),bal);
   openDlg({title:fromSale?'Enviar estado de cuenta':'Estado de cuenta',sub:esc(nameC(cid))+(x?.phone?', '+esc(x.phone):''),
     body:`<div class="kpis" style="margin:0"><div><span>Saldo total</span><b>${money(tb)}</b></div><div><span>Vencido</span><b class="${tv?'neg':''}">${money(tv)}</b></div></div>
     ${pend.length?`<div class="rows">${pend.map(s=>row(esc(s.no)+', '+fdate(s.date),money(bal(s)),`Total ${money(tot(s))}, abonado ${money(paid(s))}`,overdue(s)?`<span class="st red">Vencida hace ${overdue(s)} días</span>`:`<span class="st warn">Vence ${fdate(s.due||s.date)}</span>`,`data-act="sale" data-id="${esc(s.id)}"`)).join('')}</div>`:'<p class="m">Este cliente no tiene saldos pendientes.</p>'}
-    ${pend.length?`<figure class="kimg"><img id="k-img" alt="Vista previa del estado de cuenta"><figcaption class="m sm" id="k-cap">Preparando la imagen…</figcaption></figure>`:''}
-    <div class="acts">${pend.length?`<button type="button" class="b o w" data-act="pay" data-id="${esc(cid)}">Registrar abono</button><button type="button" class="b o" id="k-dl" disabled>Descargar imagen</button><a class="b o" href="${esc(waLink(x?.phone,stmtText(cid)))}" target="_blank" rel="noopener">Enviar como texto</a><button type="button" class="b o" id="k-copy">Copiar texto</button>`:''}<button type="button" class="b o" data-act="cli" data-id="${esc(cid)}">Ver cliente</button></div>
-    ${pend.length&&!x?.phone?'<p class="m sm">Agrega el celular del cliente para que WhatsApp abra directo su chat.</p>':''}`,
-    foot:`${cancelBtn(fromSale?'Ahora no':'Cerrar')}${pend.length?`<button type="button" class="b" id="k-share" disabled>Enviar imagen por WhatsApp</button>`:''}`,
+    ${all.length?`<figure class="kimg"><img id="k-img" alt="Vista previa del estado de cuenta"><figcaption class="m sm" id="k-cap">Preparando la imagen…</figcaption></figure>`:''}
+    <div class="acts">${pend.length?`<button type="button" class="b o w" data-act="pay" data-id="${esc(cid)}">Registrar abono</button>`:''}${all.length?`<button type="button" class="b o" id="k-dl" disabled>Descargar imagen</button><a class="b o" href="${esc(waLink(x?.phone,stmtText(cid)))}" target="_blank" rel="noopener">Enviar como texto</a><button type="button" class="b o" id="k-copy">Copiar texto</button>`:''}<button type="button" class="b o" data-act="cli" data-id="${esc(cid)}">Ver cliente</button></div>
+    ${all.length&&!x?.phone?'<p class="m sm">Agrega el celular del cliente para que WhatsApp abra directo su chat.</p>':''}`,
+    foot:`${cancelBtn(fromSale?'Ahora no':'Cerrar')}${all.length?`<button type="button" class="b" id="k-share" disabled>Enviar imagen por WhatsApp</button>`:''}`,
     wire(f){const b=f.querySelector('#k-copy');if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(stmtText(cid));toast('Estado de cuenta copiado')}catch{toast('El navegador no permitió copiar')}};
       const im=f.querySelector('#k-img');if(!im)return;let file=null;const cap=f.querySelector('#k-cap'),sh=f.querySelector('#k-share'),db=f.querySelector('#k-dl');
       const slug=String(x?.name||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
       stmtImage(cid).then(bl=>{file=new File([bl],`estado-de-cuenta-${slug}-${today()}.png`,{type:'image/png'});im.src=URL.createObjectURL(bl);cap.textContent=waHow(x?.name||'el cliente');sh.disabled=db.disabled=false}).catch(e=>{cap.textContent='No se pudo crear la imagen. '+errMsg(e)});
       const dl=()=>{const a=document.createElement('a');a.href=im.src;a.download=file.name;document.body.appendChild(a);a.click();a.remove()};
       db.onclick=()=>{dl();toast('Imagen descargada')};
-      sh.onclick=()=>sendWa({files:[file],png:file,phone:x?.phone,text:[`Hola ${x?.name||''},`,'',`Le compartimos su estado de cuenta al ${fdate(today())}.`,'',`*Saldo pendiente: ${money(tb)}*`,'','Gracias por su confianza. Cualquier inquietud, con gusto le atendemos.'].join('\n')})}
+      sh.onclick=()=>sendWa({files:[file],png:file,phone:x?.phone,text:[`Hola ${x?.name||''},`,'',`Le compartimos su estado de cuenta al ${fdate(today())}.`,'',tb>0?`*Saldo pendiente: ${money(tb)}*`:'*Está al día, sin saldos pendientes.*','','Gracias por su confianza. Cualquier inquietud, con gusto le atendemos.'].join('\n')})}
   });
 }
 
@@ -1100,7 +1103,7 @@ function cliView(id){
     <dl class="meta"><div><dt>Documento</dt><dd>${esc(docTxt(x)||'—')}</dd></div><div><dt>Teléfono</dt><dd>${esc(x.phone||'—')}</dd></div><div><dt>Lista de precios</dt><dd>${esc(lname(x.list||'general'))}</dd></div><div><dt>Plazo</dt><dd>${x.plazo?num(x.plazo)+' días':'De contado'}</dd></div></dl>
     <dl class="meta">${addrsOf(x).map((a,i,L)=>`<div><dt>${L.length>1?'Envío, '+esc(a.label):'Dirección de envío'}</dt><dd>${esc(fullAddr(a)||'Sin dirección')}</dd></div>`).join('')}</dl>
     ${x.note?`<p>${esc(x.note)}</p>`:''}
-    <div class="acts">${b>0?`<button type="button" class="b o" data-act="stmt" data-id="${esc(id)}">Estado de cuenta</button>`:''}<button type="button" class="b o w" data-act="guide" data-cid="${esc(id)}">Imprimir guía</button><button type="button" class="b o w" data-act="hold" data-cid="${esc(id)}">Separar mercancía</button><button type="button" class="b o w" data-act="saldo" data-cid="${esc(id)}">Saldo anterior</button><button type="button" class="b o w" id="c-ed">Editar datos</button></div>
+    <div class="acts">${act.length?`<button type="button" class="b o" data-act="stmt" data-id="${esc(id)}">Estado de cuenta</button>`:''}<button type="button" class="b o w" data-act="guide" data-cid="${esc(id)}">Imprimir guía</button><button type="button" class="b o w" data-act="hold" data-cid="${esc(id)}">Separar mercancía</button><button type="button" class="b o w" data-act="saldo" data-cid="${esc(id)}">Saldo anterior</button><button type="button" class="b o w" id="c-ed">Editar datos</button></div>
     ${hs.length?`<h3>Mercancía separada</h3><div class="rows">${hs.map(s=>row(esc(s.no)+', '+fdate(s.date),num(units(s))+' viales',esc(itemsTxt(s)),holdSt(s),`data-act="sale" data-id="${esc(s.id)}"`)).join('')}</div>`:''}
     ${(()=>{const L=allPays().filter(x=>x.s.cid===id);return L.length?`<h3>Pagos recibidos</h3><div class="rows">${L.map(payRow).join('')}</div>`:''})()}
     <h3>Compras</h3>${sl.length?`<div class="rows">${sl.map(s=>row(esc(s.no)+', '+fdate(s.date),money(tot(s)),esc(itemsTxt(s)),stp(s),`data-act="sale" data-id="${esc(s.id)}"`,s.status==='anulada'?'void':'')).join('')}</div>`:'<p class="m">Aún no tiene compras.</p>'}`,
